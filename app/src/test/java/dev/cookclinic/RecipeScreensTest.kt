@@ -41,7 +41,8 @@ class RecipeScreensTest {
         compose.onNodeWithText("Preparación").assertIsDisplayed().performClick()
         compose.onNodeWithText("Cocer y servir.").assertIsDisplayed()
         compose.onNodeWithText("Información").performScrollTo().assertIsDisplayed().performClick()
-        compose.onNodeWithText("Utensilios").performScrollTo().assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Utensilios"))
+        compose.onNodeWithText("Utensilios").assertIsDisplayed()
     }
     @Test fun `failed connection shows retry without a misleading zero recipe count`() {
         var retried = false
