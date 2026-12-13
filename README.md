@@ -17,10 +17,10 @@ La app consulta las recetas del servidor; no ejecuta CookCLI dentro del móvil. 
 
 ## Funciones
 
-- Colección con fotos, títulos, descripciones y etiquetas; búsqueda local sin peticiones por cada pulsación.
+- Colección con fotos, títulos, descripciones y etiquetas; búsqueda local sin peticiones por cada pulsación, ignorando mayúsculas y acentos.
 - Ingredientes con cantidades agregadas por CookCLI y casillas para marcar mientras cocinas.
-- Preparación por secciones, pasos numerados, notas, utensilios y metadatos.
-- Dirección del servidor persistente; botón para actualizar y mensajes de error con reintento.
+- Preparación por secciones, pasos numerados, notas, utensilios y metadatos. Pestañas siempre accesibles, incluso en horizontal y con fuente grande; la descripción completa se encuentra en Información.
+- Dirección del servidor persistente; conexión limitada a 12 segundos con estado visible, cancelación y reintento. Un error al actualizar conserva la colección que ya se había cargado del mismo servidor.
 - Rejilla y listas perezosas, imágenes solo para las tarjetas visibles, caché de Coil y hasta cuatro solicitudes API simultáneas. Las peticiones se cancelan al abandonar la pantalla o cambiar de servidor.
 
 Las recetas sin foto muestran un icono. Para fotos locales, coloca `Nombre de receta.jpg` junto a `Nombre de receta.cook`; también se admiten las imágenes que resuelva CookCLI desde metadatos. Esta primera versión es de lectura y requiere conexión; no incluye edición, sincronización sin conexión ni menús `.menu`.
@@ -47,3 +47,12 @@ Salidas:
 Implementación basada en CookCLI 0.42.0, revisión `2bdb328ccc049d3385b355ca3aed09c4d656748c`. Se usan `GET /api/recipes`, `GET /api/recipes/{path}` y `GET /api/recipe_image/{path}`. Los paths se codifican por segmentos y las imágenes respetan las rutas devueltas por el servidor. No se descargan todas las recetas al abrir la colección.
 
 Las pruebas incluyen una respuesta capturada del servidor oficial CookCLI 0.42.0 con sus recetas de ejemplo y los ejemplos JSON de su documentación, resolución de referencias en pasos, cantidades, árboles con rutas antiguas absolutas, prefijos de despliegue, caché de miniaturas, errores HTTP y validación de direcciones. No se ha probado contra tu servidor personal; necesitarás introducir su dirección al abrir la app.
+
+## Comprobar la versión 0.1.1
+
+- Conectar a un servidor inaccesible: debe aparecer el estado «Conectando», un botón para cancelar y, en un máximo de 12 segundos, un error con reintento. Durante la espera no se anuncia una colección de cero recetas.
+- Volver a configurar el servidor válido: la colección debe recuperarse y no deben aparecer resultados de la conexión anterior.
+- Abrir una receta en horizontal y con fuente grande: las pestañas deben seguir accesibles. Preparación abre directamente los pasos y los contenidos se pueden desplazar.
+- Buscar `platano`, `plátano` o `PLÁTANO`: deben coincidir en títulos, descripciones y etiquetas.
+
+Las pruebas de regresión usan tiempo virtual para las conexiones pendientes y Robolectric para renderizar pantallas Android en horizontal con fuente grande. Sus capturas se publican con los informes de Actions. La diferencia de conteos entre herramientas solo se puede investigar comparando `GET /api/recipes` con la misma URL, raíz y versión; no se presupone que otra herramienta consulte la misma colección.

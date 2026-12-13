@@ -42,4 +42,5 @@ jobs:
           name: verification-reports
           path: |
             app/build/reports/tests/
+            app/build/reports/screenshots/
             app/build/reports/lint-results-debug.html

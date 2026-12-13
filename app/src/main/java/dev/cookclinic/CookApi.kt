@@ -18,8 +18,8 @@ import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()) {
-    val base: HttpUrl = normalize(address)
+class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(12, TimeUnit.SECONDS).build()) : RecipeService {
+    override val base: HttpUrl = normalize(address)
     private val slots = Semaphore(4)
     private val images = androidFreeCache<String, String?>(200)
 
@@ -32,7 +32,7 @@ class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.B
         }
     }
     private fun url(endpoint: String, path: String? = null): HttpUrl = base.newBuilder().addPathSegments("api/$endpoint").apply { path?.split('/')?.forEach { addPathSegment(it) } }.build()
-    fun imageUrl(image: String?): String? = image?.let { base.resolve(it)?.takeIf { resolved -> resolved.scheme in setOf("http", "https") }?.toString() }
+    override fun imageUrl(image: String?): String? = image?.let { base.resolve(it)?.takeIf { resolved -> resolved.scheme in setOf("http", "https") }?.toString() }
 
     private suspend fun json(url: HttpUrl): JSONObject = slots.withPermit {
         val body = suspendCancellableCoroutine<String> { continuation ->
@@ -53,9 +53,9 @@ class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.B
         }
         withContext(Dispatchers.Default) { JSONObject(body) }
     }
-    suspend fun recipes(): List<RecipeSummary> = withContext(Dispatchers.Default) { RecipeJson.listing(json(url("recipes"))) }
-    suspend fun detail(summary: RecipeSummary): RecipeDetail = withContext(Dispatchers.Default) { RecipeJson.detail(json(url("recipes", summary.path)), summary.title) }
-    suspend fun thumbnail(path: String): String? {
+    override suspend fun recipes(): List<RecipeSummary> = withContext(Dispatchers.Default) { RecipeJson.listing(json(url("recipes"))) }
+    override suspend fun detail(summary: RecipeSummary): RecipeDetail = withContext(Dispatchers.Default) { RecipeJson.detail(json(url("recipes", summary.path)), summary.title) }
+    override suspend fun thumbnail(path: String): String? {
         synchronized(images) { if (images.containsKey(path)) return images[path] }
         val image = imageUrl(json(url("recipe_image", path)).string("image").ifBlank { null })
         synchronized(images) { images[path] = image }
