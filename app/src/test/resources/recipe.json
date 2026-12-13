@@ -1,0 +1,66 @@
+{
+  "image": "/api/static/Breakfast/Easy%20Pancakes.jpg",
+  "scale": 2.0,
+  "recipe": {
+    "metadata": {
+      "map": {
+        "author": "CookCLI Team",
+        "servings": 4,
+        "tags": ["breakfast", "quick"],
+        "description": "Simple crepes that are perfect for a lazy weekend breakfast."
+      }
+    },
+    "ingredients": [
+      {
+        "name": "eggs",
+        "alias": null,
+        "note": null,
+        "modifiers": "",
+        "quantity": {
+          "scalable": true,
+          "unit": null,
+          "value": { "type": "number", "value": { "type": "regular", "value": 6.0 } }
+        },
+        "reference": null,
+        "relation": {
+          "reference_target": null,
+          "relation": {
+            "defined_in_step": true,
+            "referenced_from": [],
+            "type": "definition"
+          }
+        }
+      }
+    ],
+    "grouped_ingredients": [
+      {
+        "index": 0,
+        "quantities": [
+          {
+            "scalable": true,
+            "unit": null,
+            "value": { "type": "number", "value": { "type": "regular", "value": 6.0 } }
+          }
+        ]
+      }
+    ],
+    "cookware": [],
+    "timers": [],
+    "sections": [
+      {
+        "content": [
+          {
+            "type": "step",
+            "value": {
+              "items": [
+                { "type": "text", "value": "Crack the " },
+                { "type": "ingredient", "index": 0 },
+                { "type": "text", "value": " into a blender." }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

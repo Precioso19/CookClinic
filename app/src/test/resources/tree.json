@@ -1,0 +1,31 @@
+{
+  "children": {
+    "Breakfast": {
+      "children": {
+        "Easy Pancakes": {
+          "children": {},
+          "name": "Easy Pancakes",
+          "path": "Breakfast/Easy Pancakes.cook",
+          "recipe": {
+            "metadata": {
+              "author": "CookCLI Team",
+              "servings": 2,
+              "tags": ["breakfast", "quick"],
+              "description": "Simple crepes that are perfect for a lazy weekend breakfast."
+            },
+            "source": {
+              "path": "Breakfast/Easy Pancakes.cook",
+              "source_type": "Path"
+            }
+          }
+        }
+      },
+      "name": "Breakfast",
+      "path": "Breakfast",
+      "recipe": null
+    }
+  },
+  "name": "seed",
+  "path": "",
+  "recipe": null
+}
