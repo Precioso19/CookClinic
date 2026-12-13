@@ -37,7 +37,7 @@ object RecipeJson {
 
     fun quantity(value: Any?): String = when (value) {
         null, JSONObject.NULL -> ""
-        is Number -> if (value.toDouble() % 1.0 == 0.0) value.toLong().toString() else value.toString()
+        is Number -> if (value.toDouble() % 1.0 == 0.0) value.toLong().toString() else value?.toString().orEmpty()
         is String -> value
         is JSONObject -> when (value.string("type")) {
             "range" -> "${quantity(value.opt("start"))}–${quantity(value.opt("end"))}"
@@ -86,7 +86,7 @@ object RecipeJson {
         }.orEmpty()
         val metadata = meta.keys().asSequence().filter { it !in setOf("title", "image", "images", "picture", "pictures") }.map { key ->
             val value = meta.opt(key)
-            key to if (value is JSONArray) (0 until value.length()).joinToString(", ") { value.optString(it) } else value.toString()
+            key to if (value is JSONArray) (0 until value.length()).joinToString(", ") { value.optString(it) } else value?.toString().orEmpty()
         }.toList()
         return RecipeDetail(meta.string("title").ifBlank { fallbackTitle }, json.string("image").ifBlank { null }, ingredientList, cookware.objects().map { name(it) }, sections, metadata)
     }

@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,7 +72,7 @@ fun CookClinic(model: RecipeViewModel = viewModel()) {
         when {
             state.selected != null -> DetailScreen(state, modifier) { model.open(state.selected!!) }
             state.server.isBlank() && state.api == null -> Column(modifier.padding(28.dp), verticalArrangement = Arrangement.Center) {
-                Icon(Icons.Rounded.RestaurantMenu, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
+                Icon(painterResource(R.drawable.ic_food), null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(24.dp))
                 Text("Tu recetario, a mano.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
@@ -102,7 +103,7 @@ fun CookClinic(model: RecipeViewModel = viewModel()) {
 private fun ConnectionDialog(server: String, close: () -> Unit, connect: (String) -> Unit) {
     var address by rememberSaveable { mutableStateOf(server) }
     var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = close, icon = { Icon(Icons.Rounded.Dns, null) }, title = { Text("Conectar CookCLI") }, text = {
+    AlertDialog(onDismissRequest = close, icon = { Icon(Icons.Rounded.Home, null) }, title = { Text("Conectar CookCLI") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Inicia CookCLI con «cook server --host» y escribe la dirección accesible desde tu móvil.")
             OutlinedTextField(value = address, onValueChange = { address = it; error = null }, label = { Text("Dirección del servidor") }, placeholder = { Text("http://192.168.1.50:9080") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), isError = error != null, supportingText = { Text(error ?: "También admite HTTPS y prefijos de ruta.") })
@@ -127,7 +128,7 @@ private fun RecipeCard(recipe: RecipeSummary, api: CookApi?, open: () -> Unit) {
 
 @Composable
 private fun RecipeImage(url: String?, title: String, modifier: Modifier) {
-    @Composable fun Placeholder() { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Restaurant, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) } }
+    @Composable fun Placeholder() { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_food), null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) } }
     Box(modifier.clip(RoundedCornerShape(20.dp))) {
         Placeholder()
         if (url != null) AsyncImage(model = url, contentDescription = "Foto de $title", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -155,7 +156,7 @@ private fun DetailScreen(state: AppState, modifier: Modifier, retry: () -> Unit)
             Column(Modifier.padding(20.dp)) {
                 Text(recipe.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 recipe.metadata.firstOrNull { it.first == "description" }?.let { Text(it.second, modifier = Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge) }
-                recipe.metadata.firstOrNull { it.first == "servings" }?.let { SuggestionChip(onClick = {}, label = { Text("Raciones: ${it.second}") }, icon = { Icon(Icons.Rounded.People, null, Modifier.size(18.dp)) }) }
+                recipe.metadata.firstOrNull { it.first == "servings" }?.let { SuggestionChip(onClick = {}, label = { Text("Raciones: ${it.second}") }, icon = { Icon(Icons.Rounded.Person, null, Modifier.size(18.dp)) }) }
             }
         }
         item { PrimaryTabRow(selectedTabIndex = tab) { listOf("Ingredientes", "Preparación", "Información").forEachIndexed { i, label -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge) }) } } }
