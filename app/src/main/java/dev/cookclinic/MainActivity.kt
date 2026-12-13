@@ -141,6 +141,7 @@ private fun ErrorNotice(message: String, retry: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DetailScreen(state: AppState, modifier: Modifier, retry: () -> Unit) {
     if (state.detailLoading) { Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
