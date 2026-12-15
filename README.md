@@ -35,9 +35,13 @@ Las recetas sin foto muestran un icono. Para fotos locales, coloca `Nombre de re
 
 ## Compilar y descargar el APK
 
-En **Actions → Android APK**, abre una ejecución correcta y descarga el artefacto **CookClinic-debug-apk**. Descomprime el ZIP e instala `app-debug.apk` en tu Android. El APK debug está firmado automáticamente para pruebas. GitHub requiere iniciar sesión para descargar artefactos y los conserva según la política del repositorio. Los builds de distintos entornos usan claves debug diferentes: para instalar uno sobre otro puede ser necesario desinstalar el anterior.
+En **Actions → Android APK**, abre una ejecución de tipo **push** con el trabajo **sign** en verde. Descarga **CookClinic-release**, descomprime el ZIP e instala `CookClinic-release.apk`. GitHub requiere iniciar sesión para descargar estos archivos.
 
-El workflow se ejecuta en cada push a `main` o `feat/**`, en pull requests y manualmente desde la rama predeterminada cuando se integre. Ejecuta pruebas, lint y compilación debug/release. También publica **CookClinic-release-unsigned**, optimizado con R8 y reducción de recursos, que debe firmarse con tu propia clave antes de distribuirlo. No se almacena ninguna clave privada en el repositorio.
+La primera vez que pases de debug a release, Android puede exigir desinstalar la versión anterior porque cambia la firma. Esto elimina los datos locales, incluidos favoritos y recientes. En adelante usa el APK release firmado con la misma clave y conserva una copia privada del archivo de claves y sus contraseñas.
+
+El flujo compila y prueba los cambios en `main`, `feat/**` y las pull requests. **CookClinic-debug-apk** usa una clave temporal de pruebas y **CookClinic-release-unsigned** permite firmar por separado. La firma automática solo se ejecuta tras una compilación correcta en un push o ejecución manual de `main` o `feat/android-app` en este repositorio. Las pull requests omiten la firma de distribución.
+
+El trabajo de firma usa los secretos de Actions `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` y `KEY_PASSWORD` en un entorno independiente. Verifica la firma y la alineación antes de publicar el archivo. Para comprobar que las actualizaciones mantienen el mismo firmante, compara la huella SHA-256 del certificado en el paso de verificación.
 
 Requisitos locales: JDK 17, SDK Android 35 y Build Tools 35.0.0. Android Studio puede instalarlos.
 

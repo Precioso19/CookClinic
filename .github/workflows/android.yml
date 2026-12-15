@@ -44,3 +44,56 @@ jobs:
             app/build/reports/tests/
             app/build/reports/screenshots/
             app/build/reports/lint-results-debug.html
+
+  sign:
+    needs: build
+    if: >-
+      github.repository == 'Precioso19/CookClinic' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/android-app')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CookClinic-release-unsigned
+      - name: Prepare signing tools
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0'
+          fi
+      - name: Sign optimized APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for key in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing repository secret $key"
+              exit 1
+            fi
+          done
+          umask 077
+          keystore=$(mktemp "$RUNNER_TEMP/cookclinic.XXXXXXXX")
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$keystore"
+          unset KEYSTORE_BASE64
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out CookClinic-release.apk app-release-unsigned.apk
+      - name: Verify Android signature and alignment
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -c 4 CookClinic-release.apk
+          "$tools/apksigner" verify --verbose --print-certs CookClinic-release.apk | grep 'certificate SHA-256 digest'
+          sha256sum CookClinic-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CookClinic-release
+          path: CookClinic-release.apk
+          if-no-files-found: error
