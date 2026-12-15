@@ -7,6 +7,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CookApiTest {
+    @Test fun scaleAndSectionPhotos() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(javaClass.getResource("/cookcli-0.42.0-pancakes.json")!!.readText()))
+            server.enqueue(MockResponse().setBody("""{"sections":[{"section":2,"steps":[{"step":1,"image":"/pic.jpg"}]}]}"""))
+            val api = CookApi(server.url("/").toString())
+            val recipe = api.detail(sampleRecipe, 1.5)
+            assertEquals("/api/recipes/Avena.cook?scale=1.5", server.takeRequest().path)
+            assertEquals(900, instructions(recipe)[1].paragraph.timers.single().seconds)
+            assertTrue(recipe.sharedText().contains("125 g"))
+            api.thumbnail(sampleRecipe.path)
+            assertEquals(server.url("/pic.jpg").toString(), api.stepPhotos(sampleRecipe.path)[2 to 1])
+            assertEquals(2, server.requestCount)
+        }
+    }
+
     @Test fun `paths encode reserved characters and preserve deployment prefix`() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"image":"/cook/api/static/Dinner.jpg"}"""))

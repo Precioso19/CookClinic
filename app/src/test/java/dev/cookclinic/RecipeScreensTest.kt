@@ -58,6 +58,59 @@ class RecipeScreensTest {
         compose.onNodeWithText("Reintentar").performScrollTo().assertIsDisplayed().performClick()
         assertTrue(retried)
     }
+    @Test fun cookingNavigatesAndReturnsToRecipe() {
+        val cooking = androidx.compose.runtime.mutableStateOf(false)
+        val detail = sampleDetail.copy(sections = listOf(Section("Masa", listOf(
+            Paragraph("Mezclar", true), Paragraph("Hornear", true, listOf(CookTimer("10 min", 600)))
+        ))))
+        val state = AppState(api = FakeRecipes().apply { loadDetail = { detail } }, selected = sampleRecipe, detail = detail)
+        compose.setContent {
+            MaterialTheme { DetailScreen(state, Modifier.fillMaxSize(), cooking.value, { cooking.value = it }) {} }
+        }
+        compose.onNodeWithContentDescription("Añadir a favoritos").performClick()
+        compose.onNodeWithContentDescription("Quitar de favoritos").assertExists()
+        compose.onNodeWithContentDescription("Aumentar raciones").performClick()
+        compose.onNodeWithText("Raciones: 3").assertExists()
+        compose.onNodeWithText("Empezar a cocinar").performScrollTo().performClick()
+        compose.onNodeWithText("Mezclar").assertIsDisplayed()
+        compose.onNodeWithText("Siguiente").performClick()
+        compose.onNodeWithText("Temporizador · 10 min").assertIsDisplayed()
+        saveScreenshot("cooking")
+        compose.onNodeWithText("Anterior").performClick()
+        compose.onNodeWithText("Mezclar").assertIsDisplayed()
+        compose.onNodeWithText("Siguiente").performClick()
+        compose.onNodeWithText("Terminar").performClick()
+        compose.onNodeWithText("Raciones: 3").assertIsDisplayed()
+    }
+
+    @Test fun librarySeparatesServersAndOrdersVisits() {
+        val library = Library(compose.activity, "one")
+        library.favorite("a", true)
+        listOf("a", "b", "a").forEach(library::visit)
+        val restored = Library(compose.activity, "one")
+        assertTrue(restored.recent == listOf("a", "b"))
+        assertTrue("a" in restored.favorites)
+        assertTrue(Library(compose.activity, "two").favorites.isEmpty())
+    }
+
+    @Test fun randomSelectionRespectsFoldersAndTags() {
+        val breakfast = sampleRecipe.copy(path = "Casa/Desayunos/Avena.cook")
+        val others = listOf(sampleRecipe.copy(path = "Otra.cook"), breakfast.copy(path = "Casa/Pan.cook", tags = listOf("pan")))
+        val state = AppState(recipes = others + breakfast)
+        var selected: RecipeSummary? = null
+        compose.setContent {
+            MaterialTheme {
+                CollectionScreen(state, "", {}, Modifier.fillMaxSize(), {}, {}) { selected = it }
+            }
+        }
+        compose.onNodeWithText("Carpetas ▾").performClick()
+        compose.onNodeWithText("Casa").performClick()
+        compose.onNodeWithText("Etiquetas ▾").performClick()
+        compose.onNode(hasText("rápido") and hasAnyAncestor(isPopup())).performClick()
+        compose.onNodeWithText("Receta al azar · 1").performScrollTo().performClick()
+        assertTrue(selected == breakfast)
+    }
+
     private fun saveScreenshot(name: String) {
         val file = File("build/reports/screenshots/$name.png")
         file.parentFile!!.mkdirs()

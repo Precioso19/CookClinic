@@ -17,7 +17,8 @@ internal const val CONNECTION_TIMEOUT_MS = 12_000L
 interface RecipeService {
     val base: HttpUrl
     suspend fun recipes(): List<RecipeSummary>
-    suspend fun detail(summary: RecipeSummary): RecipeDetail
+    suspend fun detail(summary: RecipeSummary, scale: Double = 1.0): RecipeDetail
+    suspend fun stepPhotos(path: String): Map<Pair<Int, Int>, String> = emptyMap()
     suspend fun thumbnail(path: String): String?
     fun imageUrl(image: String?): String?
 }

@@ -1,6 +1,9 @@
 package dev.cookclinic
 
+import android.content.Intent
 import android.os.Build
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.foundation.horizontalScroll
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -23,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
@@ -64,10 +69,12 @@ fun CookClinic(model: RecipeViewModel = viewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
     var settings by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    val holder = rememberSaveableStateHolder()
+    var cooking by rememberSaveable(state.selected?.path) { mutableStateOf(false) }
     BackHandler(state.selected != null) { model.back() }
     Scaffold(topBar = {
-        TopAppBar(title = { Text(if (state.selected == null) "CookClinic" else "Tu receta", fontWeight = FontWeight.Bold) }, navigationIcon = {
-            if (state.selected != null) IconButton(onClick = model::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver a recetas") }
+        TopAppBar(title = { Text(if (cooking) "Modo cocina" else if (state.selected == null) "CookClinic" else "Tu receta", fontWeight = FontWeight.Bold) }, navigationIcon = {
+            if (state.selected != null) IconButton(onClick = { if (cooking) cooking = false else model.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver") }
         }, actions = {
             if (state.api != null && state.selected == null) IconButton(onClick = { model.connect(state.server) }, enabled = !state.loading) { Icon(Icons.Rounded.Refresh, "Actualizar recetas") }
             IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Settings, "Configurar servidor") }
@@ -75,7 +82,7 @@ fun CookClinic(model: RecipeViewModel = viewModel()) {
     }) { padding ->
         val modifier = Modifier.fillMaxSize().padding(padding).imePadding()
         when {
-            state.selected != null -> DetailScreen(state, modifier) { model.open(state.selected!!) }
+            state.selected != null -> DetailScreen(state, modifier, cooking, { cooking = it }) { model.open(state.selected!!) }
             state.server.isBlank() && state.api == null -> Column(modifier.verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.Center) {
                 Icon(painterResource(R.drawable.ic_food), null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(24.dp))
@@ -85,8 +92,10 @@ fun CookClinic(model: RecipeViewModel = viewModel()) {
                 Spacer(Modifier.height(28.dp))
                 Button(onClick = { settings = true }) { Text("Conectar CookCLI") }
             }
-            else -> CollectionScreen(state, query, { query = it }, modifier,
-                retry = { model.connect(state.server) }, cancel = model::cancelConnection, open = model::open)
+            else -> holder.SaveableStateProvider(state.server) {
+                CollectionScreen(state, query, { query = it }, modifier,
+                    retry = { model.connect(state.server) }, cancel = model::cancelConnection, open = model::open)
+            }
         }
     }
     if (settings) ConnectionDialog(state.server, { settings = false }) { address -> model.connect(address); settings = false }
@@ -98,7 +107,22 @@ internal fun CollectionScreen(
     retry: () -> Unit, cancel: () -> Unit, open: (RecipeSummary) -> Unit
 ) {
     val search = remember(state.recipes) { RecipeSearch(state.recipes) }
-    val filtered = remember(search, query) { search.find(query) }
+    val library = rememberLibrary(state.server)
+    val favorites = remember(library) { library.favorites }
+    val recent = remember(library) { library.recent }
+    var mode by rememberSaveable { mutableStateOf("") }
+    var folder by rememberSaveable { mutableStateOf("") }
+    var tag by rememberSaveable { mutableStateOf("") }
+    val filtered = remember(search, query, mode, folder, tag) {
+        val matches = search.find(query).filter {
+            (folder.isEmpty() || it.path.startsWith("$folder/")) && (tag.isEmpty() || tag in it.tags)
+        }
+        when (mode) {
+            "Favoritos" -> matches.filter { it.path in favorites }
+            "Recientes" -> recent.mapNotNull(matches.associateBy { it.path }::get)
+            else -> matches
+        }
+    }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(160.dp), modifier = modifier,
         contentPadding = PaddingValues(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -125,11 +149,17 @@ internal fun CollectionScreen(
                     leadingIcon = { Icon(Icons.Rounded.Search, null) },
                     trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Rounded.Close, "Borrar búsqueda") } },
                     singleLine = true, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth())
+                if (state.recipes.isNotEmpty()) {
+                    Filters(state.recipes, mode, tag, folder, { mode = it }, { tag = it }, { folder = it })
+                    TextButton({ filtered.randomOrNull()?.let(open) }, enabled = filtered.isNotEmpty()) {
+                        Text("Receta al azar · ${filtered.size}")
+                    }
+                }
             }
         }
         if (!state.loading && state.error == null && filtered.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(if (query.isBlank()) "Tu colección aún no tiene recetas .cook." else "No hay recetas para esta búsqueda.", Modifier.padding(vertical = 24.dp))
+                Text(if (state.recipes.isEmpty()) "Tu colección aún no tiene recetas .cook." else "No hay recetas para esta búsqueda.", Modifier.padding(vertical = 24.dp))
             }
         }
         items(filtered, key = { it.path }) { recipe -> RecipeCard(recipe, state.api) { open(recipe) } }
@@ -164,7 +194,7 @@ private fun RecipeCard(recipe: RecipeSummary, api: RecipeService?, open: () -> U
 }
 
 @Composable
-private fun RecipeImage(url: String?, title: String, modifier: Modifier) {
+internal fun RecipeImage(url: String?, title: String, modifier: Modifier) {
     @Composable fun Placeholder() { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_food), null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) } }
     Box(modifier.clip(RoundedCornerShape(20.dp))) {
         Placeholder()
@@ -181,15 +211,47 @@ private fun ErrorNotice(message: String, retry: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DetailScreen(state: AppState, modifier: Modifier = Modifier, retry: () -> Unit) {
+internal fun DetailScreen(state: AppState, modifier: Modifier = Modifier, cooking: Boolean = false, onCooking: (Boolean) -> Unit = {}, retry: () -> Unit) {
     if (state.loading) { Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     if (state.error != null) {
         Column(modifier.verticalScroll(rememberScrollState()).padding(20.dp)) { ErrorNotice(state.error, retry) }
         return
     }
-    val recipe = state.detail ?: return
+    val original = state.detail ?: return
+    val path = state.selected?.path.orEmpty()
+    val library = rememberLibrary(state.server)
+    val context = LocalContext.current
+    LaunchedEffect(path) { library.visit(path) }
+    var favorite by remember(path) { mutableStateOf(path in library.favorites) }
+    val base = original.metadata.firstOrNull { it.first == "servings" }?.second?.toDoubleOrNull()
+        ?.takeIf { it in 1.0..Int.MAX_VALUE.toDouble() && it % 1.0 == 0.0 }?.toInt()
+    var target by rememberSaveable(path) { mutableIntStateOf(base ?: 1) }
+    var recipe by remember(original) { mutableStateOf(original) }
+    var scaling by remember { mutableStateOf(false) }
+    var scaleError by remember { mutableStateOf(false) }
+    LaunchedEffect(target, original) {
+        val selected = state.selected ?: return@LaunchedEffect
+        val api = state.api ?: return@LaunchedEffect
+        scaleError = false
+        scaling = true
+        try {
+            recipe = if (base == null || target == base) original else {
+                val result = api.detail(selected, target.toDouble() / base)
+                result.copy(metadata = result.metadata.filterNot { it.first == "servings" } + ("servings" to target.toString()))
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            scaleError = true
+        } finally {
+            scaling = false
+        }
+    }
     var tab by rememberSaveable(state.selected?.path) { mutableIntStateOf(0) }
     val checked = remember(state.selected?.path) { mutableStateMapOf<Int, Boolean>() }
+    if (cooking) {
+        CookingScreen(state, recipe, modifier) { onCooking(false) }
+        return
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val compact = maxHeight < 480.dp
         val image = state.api?.imageUrl(recipe.image)
@@ -206,7 +268,45 @@ internal fun DetailScreen(state: AppState, modifier: Modifier = Modifier, retry:
             key(state.selected?.path, tab) {
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 28.dp)) {
                     when (tab) {
-                        0 -> ingredients(recipe, image, compact, checked)
+                        0 -> {
+                            item {
+                                Column(Modifier.padding(horizontal = 20.dp)) {
+                                    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                                        if (base != null) {
+                                            IconButton({ target-- }, enabled = !scaling && target > 1) {
+                                                Text("−", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { contentDescription = "Reducir raciones" })
+                                            }
+                                            Text("Raciones: $target")
+                                            IconButton({ target++ }, enabled = !scaling && target < Int.MAX_VALUE) {
+                                                Icon(Icons.Rounded.Add, "Aumentar raciones")
+                                            }
+                                        }
+                                        IconButton({
+                                            favorite = !favorite
+                                            library.favorite(path, favorite)
+                                        }) {
+                                            Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                if (favorite) "Quitar de favoritos" else "Añadir a favoritos")
+                                        }
+                                        IconButton({
+                                            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                                                .putExtra(Intent.EXTRA_TEXT, recipe.sharedText())
+                                            context.launchExternal(Intent.createChooser(send, "Compartir receta"))
+                                        }, enabled = !scaling && !scaleError) { Icon(Icons.Rounded.Share, "Compartir receta") }
+                                    }
+                                    if (base == null) original.metadata.firstOrNull { it.first == "servings" }?.let { Text("Raciones: ${it.second}") }
+                                    if (scaling) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                    if (scaleError) TextButton({ target = base ?: 1 }) { Text("No se pudieron ajustar las raciones. Restablecer") }
+                                    recipe.metadata.filter { it.first in listOf("prep time", "cook time", "time") }.forEach {
+                                        Text("${metadataLabel(it.first)} · ${it.second}")
+                                    }
+                                    if (recipe.sections.any { it.paragraphs.isNotEmpty() }) {
+                                        Button({ onCooking(true) }, enabled = !scaling && !scaleError) { Text("Empezar a cocinar") }
+                                    }
+                                }
+                            }
+                            if (!scaling && !scaleError) ingredients(recipe, image, compact, checked)
+                        }
                         1 -> preparation(recipe.sections)
                         2 -> information(recipe, image, compact)
                     }
@@ -226,12 +326,6 @@ private fun LazyListScope.photo(image: String?, title: String, compact: Boolean)
 private fun LazyListScope.ingredients(
     recipe: RecipeDetail, image: String?, compact: Boolean, checked: MutableMap<Int, Boolean>
 ) {
-    recipe.metadata.firstOrNull { it.first == "servings" }?.let { (_, servings) ->
-        item {
-            Text("Raciones: $servings", Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.titleMedium)
-        }
-    }
     photo(image, recipe.title, compact)
     if (recipe.ingredients.isEmpty()) item { Text("Esta receta no indica ingredientes.", Modifier.padding(20.dp)) }
     itemsIndexed(recipe.ingredients) { index, ingredient ->

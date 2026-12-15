@@ -17,7 +17,7 @@ internal class FakeRecipes(address: String = "http://localhost:9080/") : RecipeS
     var load: suspend () -> List<RecipeSummary> = { emptyList() }
     var loadDetail: suspend (RecipeSummary) -> RecipeDetail = { sampleDetail }
     override suspend fun recipes() = load()
-    override suspend fun detail(summary: RecipeSummary) = loadDetail(summary)
+    override suspend fun detail(summary: RecipeSummary, scale: Double) = loadDetail(summary)
     override suspend fun thumbnail(path: String): String? = null
     override fun imageUrl(image: String?) = image
 }

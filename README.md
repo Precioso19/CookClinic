@@ -2,6 +2,14 @@
 
 Cliente Android ligero para [CookCLI](https://github.com/cooklang/cookcli), escrito en Kotlin y Jetpack Compose, con Material 3, colores dinámicos Material You (Android 12+) y modo oscuro. Android 8.0 o posterior.
 
+## Novedades de la versión 0.2.0
+
+- Combina la búsqueda con carpetas y etiquetas. Desliza la fila de filtros para ver todas las opciones. «Receta al azar» elige entre los resultados visibles.
+- Marca el corazón en Ingredientes para guardar favoritos. El móvil recuerda las últimas 20 recetas distintas por servidor. Los datos se guardan por ruta y no se envían a CookCLI.
+- Si la receta indica un número entero positivo de raciones, usa − y + para pedir al servidor las cantidades ajustadas. Al volver a abrir la receta se recuperan las cantidades originales. El botón de compartir envía como texto los ingredientes y los pasos de la versión mostrada.
+- «Empezar a cocinar» abre los pasos y notas en letra grande con progreso, fotos disponibles y controles de avance. Mantiene la pantalla encendida mientras el modo cocina está visible. Atrás regresa a la ficha.
+- Los temporizadores Cooklang con duración concreta en segundos, minutos u horas (hasta 24 horas) abren la aplicación de reloj mediante Android. Confirma allí el inicio si el reloj lo solicita. Las duraciones ambiguas y los tiempos escritos solo como texto siguen siendo texto.
+
 ## Conectar tus recetas
 
 1. En el ordenador que guarda tus archivos `.cook`, ejecuta:
@@ -23,7 +31,7 @@ La app consulta las recetas del servidor; no ejecuta CookCLI dentro del móvil. 
 - Dirección del servidor persistente; conexión limitada a 12 segundos con estado visible, cancelación y reintento. Un error al actualizar conserva la colección que ya se había cargado del mismo servidor.
 - Rejilla y listas perezosas, imágenes solo para las tarjetas visibles, caché de Coil y hasta cuatro solicitudes API simultáneas. Las peticiones se cancelan al abandonar la pantalla o cambiar de servidor.
 
-Las recetas sin foto muestran un icono. Para fotos locales, coloca `Nombre de receta.jpg` junto a `Nombre de receta.cook`; también se admiten las imágenes que resuelva CookCLI desde metadatos. Esta primera versión es de lectura y requiere conexión; no incluye edición, sincronización sin conexión ni menús `.menu`.
+Las recetas sin foto muestran un icono. Para fotos locales, coloca `Nombre de receta.jpg` junto a `Nombre de receta.cook`; también se admiten las imágenes que resuelva CookCLI desde metadatos. Esta versión es de lectura y requiere conexión; no incluye edición, sincronización sin conexión ni menús `.menu`.
 
 ## Compilar y descargar el APK
 
@@ -48,7 +56,7 @@ Implementación basada en CookCLI 0.42.0, revisión `2bdb328ccc049d3385b355ca3ae
 
 Las pruebas incluyen una respuesta capturada del servidor oficial CookCLI 0.42.0 con sus recetas de ejemplo y los ejemplos JSON de su documentación, resolución de referencias en pasos, cantidades, árboles con rutas antiguas absolutas, prefijos de despliegue, caché de miniaturas, errores HTTP y validación de direcciones. No se ha probado contra tu servidor personal; necesitarás introducir su dirección al abrir la app.
 
-## Comprobar la versión 0.1.1
+## Pruebas de regresión
 
 - Conectar a un servidor inaccesible: debe aparecer el estado «Conectando», un botón para cancelar y, en un máximo de 12 segundos, un error con reintento. Durante la espera no se anuncia una colección de cero recetas.
 - Volver a configurar el servidor válido: la colección debe recuperarse y no deben aparecer resultados de la conexión anterior.

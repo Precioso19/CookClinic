@@ -6,7 +6,7 @@ import org.json.JSONObject
 data class RecipeSummary(val path: String, val title: String, val description: String, val tags: List<String>)
 data class Ingredient(val name: String, val quantity: String, val note: String)
 data class Section(val name: String, val paragraphs: List<Paragraph>)
-data class Paragraph(val text: String, val isStep: Boolean)
+data class Paragraph(val text: String, val isStep: Boolean, val timers: List<CookTimer> = emptyList())
 data class RecipeDetail(val title: String, val image: String?, val ingredients: List<Ingredient>, val cookware: List<String>, val sections: List<Section>, val metadata: List<Pair<String, String>>)
 
 internal fun JSONObject.string(key: String): String = if (isNull(key)) "" else optString(key)
@@ -80,8 +80,12 @@ object RecipeJson {
         val sections = recipe.optJSONArray("sections")?.objects()?.map { section ->
             Section(section.string("name"), section.optJSONArray("content")?.objects()?.map { content ->
                 val value = content.opt("value")
-                val text = if (value is JSONObject) value.optJSONArray("items")?.objects()?.joinToString("") { render(it) } ?: "" else value?.toString().orEmpty()
-                Paragraph(text, content.string("type") == "step")
+                val parts = (value as? JSONObject)?.optJSONArray("items")?.objects()
+                val text = parts?.joinToString("") { render(it) } ?: value?.toString().orEmpty()
+                val alarms = parts.orEmpty().filter { it.string("type") == "timer" }.mapNotNull {
+                    timers.optJSONObject(it.optInt("index", -1))?.let(::cookTimer)
+                }
+                Paragraph(text, content.string("type") == "step", alarms)
             }.orEmpty())
         }.orEmpty()
         val metadata = meta.keys().asSequence().filter { it !in setOf("title", "image", "images", "picture", "pictures") }.map { key ->

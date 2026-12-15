@@ -21,7 +21,7 @@ import kotlin.coroutines.resumeWithException
 class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(CONNECTION_TIMEOUT_MS, TimeUnit.MILLISECONDS).build()) : RecipeService {
     override val base: HttpUrl = normalize(address)
     private val slots = Semaphore(4)
-    private val images = androidFreeCache<String, String?>(200)
+    private val images = androidFreeCache<String, Photos>(100)
 
     companion object {
         fun normalize(address: String): HttpUrl {
@@ -54,13 +54,32 @@ class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.B
         withContext(Dispatchers.Default) { JSONObject(body) }
     }
     override suspend fun recipes(): List<RecipeSummary> = withContext(Dispatchers.Default) { RecipeJson.listing(json(url("recipes"))) }
-    override suspend fun detail(summary: RecipeSummary): RecipeDetail = withContext(Dispatchers.Default) { RecipeJson.detail(json(url("recipes", summary.path)), summary.title) }
-    override suspend fun thumbnail(path: String): String? {
-        synchronized(images) { if (images.containsKey(path)) return images[path] }
-        val image = imageUrl(json(url("recipe_image", path)).string("image").ifBlank { null })
-        synchronized(images) { images[path] = image }
-        return image
+    override suspend fun detail(summary: RecipeSummary, scale: Double): RecipeDetail = withContext(Dispatchers.Default) {
+        val request = url("recipes", summary.path).newBuilder()
+        if (scale != 1.0) request.addQueryParameter("scale", scale.toString())
+        RecipeJson.detail(json(request.build()), summary.title)
     }
+
+    private data class Photos(val cover: String?, val steps: Map<Pair<Int, Int>, String>)
+
+    private suspend fun photos(path: String): Photos {
+        synchronized(images) { images[path]?.let { return it } }
+        val data = json(url("recipe_image", path))
+        val steps = buildMap {
+            for (section in data.optJSONArray("sections")?.objects().orEmpty()) {
+                for (step in section.optJSONArray("steps")?.objects().orEmpty()) {
+                    val image = step.string("image").takeIf { it.isNotBlank() } ?: continue
+                    imageUrl(image)?.let { put(section.getInt("section") to step.getInt("step"), it) }
+                }
+            }
+        }
+        val photos = Photos(imageUrl(data.string("image").ifBlank { null }), steps)
+        synchronized(images) { images[path] = photos }
+        return photos
+    }
+
+    override suspend fun thumbnail(path: String) = photos(path).cover
+    override suspend fun stepPhotos(path: String) = photos(path).steps
 }
 
 private fun <K, V> androidFreeCache(limit: Int) = object : LinkedHashMap<K, V>(limit, 0.75f, true) {
