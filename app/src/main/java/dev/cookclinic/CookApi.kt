@@ -18,7 +18,7 @@ import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(12, TimeUnit.SECONDS).build()) : RecipeService {
+class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(CONNECTION_TIMEOUT_MS, TimeUnit.MILLISECONDS).build()) : RecipeService {
     override val base: HttpUrl = normalize(address)
     private val slots = Semaphore(4)
     private val images = androidFreeCache<String, String?>(200)

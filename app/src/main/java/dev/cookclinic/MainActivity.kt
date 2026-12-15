@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -114,7 +116,7 @@ internal fun CollectionScreen(
                 )
                 if (state.loading) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("La conexión puede tardar hasta 12 segundos.", style = MaterialTheme.typography.bodySmall)
+                    Text("La conexión puede tardar hasta ${CONNECTION_TIMEOUT_MS / 1000} segundos.", style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = cancel) { Text("Cancelar conexión") }
                 }
                 state.error?.let { ErrorNotice(it, retry) }
@@ -180,7 +182,7 @@ private fun ErrorNotice(message: String, retry: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DetailScreen(state: AppState, modifier: Modifier = Modifier, retry: () -> Unit) {
-    if (state.detailLoading) { Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
+    if (state.loading) { Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     if (state.error != null) {
         Column(modifier.verticalScroll(rememberScrollState()).padding(20.dp)) { ErrorNotice(state.error, retry) }
         return
@@ -204,39 +206,9 @@ internal fun DetailScreen(state: AppState, modifier: Modifier = Modifier, retry:
             key(state.selected?.path, tab) {
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 28.dp)) {
                     when (tab) {
-                        0 -> {
-                            recipe.metadata.firstOrNull { it.first == "servings" }?.let { (_, servings) ->
-                                item { Text("Raciones: $servings", Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.titleMedium) }
-                            }
-                            if (image != null) item { RecipeImage(image, recipe.title, Modifier.padding(20.dp).fillMaxWidth().height(if (compact) 100.dp else 220.dp)) }
-                            if (recipe.ingredients.isEmpty()) item { Text("Esta receta no indica ingredientes.", Modifier.padding(20.dp)) }
-                            items(recipe.ingredients.size) { index ->
-                                val ingredient = recipe.ingredients[index]
-                                Row(Modifier.fillMaxWidth().toggleable(value = checked[index] == true, role = Role.Checkbox, onValueChange = { checked[index] = it }).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(checked = checked[index] == true, onCheckedChange = null)
-                                    Column(Modifier.weight(1f).padding(8.dp)) { Text(ingredient.name, style = MaterialTheme.typography.bodyLarge); if (ingredient.note.isNotBlank()) Text(ingredient.note, style = MaterialTheme.typography.bodySmall) }
-                                    Text(ingredient.quantity, Modifier.widthIn(max = 140.dp).padding(end = 8.dp), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                                }
-                                HorizontalDivider(Modifier.padding(horizontal = 20.dp))
-                            }
-                        }
-                        1 -> {
-                            if (recipe.sections.isEmpty()) item { Text("Esta receta no indica pasos.", Modifier.padding(20.dp)) }
-                            recipe.sections.forEach { section ->
-                                if (section.name.isNotBlank()) item { Text(section.name, Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-                                var number = 0
-                                section.paragraphs.forEach { paragraph ->
-                                    val label = if (paragraph.isStep) (++number).toString().padStart(2, '0') else ""
-                                    item { Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) { if (label.isNotEmpty()) Text(label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text(paragraph.text, style = MaterialTheme.typography.bodyLarge) } }
-                                }
-                            }
-                        }
-                        2 -> {
-                            item { Text(recipe.title, Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge) }
-                            if (image != null) item { RecipeImage(image, recipe.title, Modifier.padding(20.dp).fillMaxWidth().height(if (compact) 100.dp else 220.dp)) }
-                            if (recipe.cookware.isNotEmpty()) item { Column(Modifier.padding(20.dp)) { Text("Utensilios", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text(recipe.cookware.joinToString(", "), Modifier.padding(top = 6.dp)) } }
-                            items(recipe.metadata) { (key, value) -> Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) { Text(metadataLabel(key), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge); Text(value, Modifier.padding(top = 4.dp)) } }
-                        }
+                        0 -> ingredients(recipe, image, compact, checked)
+                        1 -> preparation(recipe.sections)
+                        2 -> information(recipe, image, compact)
                     }
                 }
             }
@@ -244,4 +216,90 @@ internal fun DetailScreen(state: AppState, modifier: Modifier = Modifier, retry:
     }
 }
 
-private fun metadataLabel(key: String) = mapOf("author" to "Autor", "servings" to "Raciones", "source" to "Fuente", "tags" to "Etiquetas", "time" to "Tiempo", "prep time" to "Tiempo de preparación", "cook time" to "Tiempo de cocción", "description" to "Descripción")[key] ?: key.replaceFirstChar { it.uppercase() }
+private fun LazyListScope.photo(image: String?, title: String, compact: Boolean) {
+    if (image == null) return
+    item {
+        RecipeImage(image, title, Modifier.padding(20.dp).fillMaxWidth().height(if (compact) 100.dp else 220.dp))
+    }
+}
+
+private fun LazyListScope.ingredients(
+    recipe: RecipeDetail, image: String?, compact: Boolean, checked: MutableMap<Int, Boolean>
+) {
+    recipe.metadata.firstOrNull { it.first == "servings" }?.let { (_, servings) ->
+        item {
+            Text("Raciones: $servings", Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.titleMedium)
+        }
+    }
+    photo(image, recipe.title, compact)
+    if (recipe.ingredients.isEmpty()) item { Text("Esta receta no indica ingredientes.", Modifier.padding(20.dp)) }
+    itemsIndexed(recipe.ingredients) { index, ingredient ->
+        val marked = checked[index] == true
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(value = marked, role = Role.Checkbox, onValueChange = { checked[index] = it })
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(checked = marked, onCheckedChange = null)
+            Column(Modifier.weight(1f).padding(8.dp)) {
+                Text(ingredient.name, style = MaterialTheme.typography.bodyLarge)
+                if (ingredient.note.isNotBlank()) Text(ingredient.note, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(ingredient.quantity, Modifier.widthIn(max = 140.dp).padding(end = 8.dp),
+                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+    }
+}
+
+private fun LazyListScope.preparation(sections: List<Section>) {
+    if (sections.isEmpty()) item { Text("Esta receta no indica pasos.", Modifier.padding(20.dp)) }
+    sections.forEach { section ->
+        if (section.name.isNotBlank()) item {
+            Text(section.name, Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold)
+        }
+        var number = 0
+        section.paragraphs.forEach { paragraph ->
+            val label = if (paragraph.isStep) (++number).toString().padStart(2, '0') else null
+            item {
+                Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (label != null) Text(label, color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(paragraph.text, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.information(recipe: RecipeDetail, image: String?, compact: Boolean) {
+    item { Text(recipe.title, Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge) }
+    photo(image, recipe.title, compact)
+    if (recipe.cookware.isNotEmpty()) item {
+        Column(Modifier.padding(20.dp)) {
+            Text("Utensilios", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(recipe.cookware.joinToString(", "), Modifier.padding(top = 6.dp))
+        }
+    }
+    items(recipe.metadata) { (key, value) ->
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Text(metadataLabel(key), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            Text(value, Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+private fun metadataLabel(key: String) = when (key) {
+    "author" -> "Autor"
+    "servings" -> "Raciones"
+    "source" -> "Fuente"
+    "tags" -> "Etiquetas"
+    "time" -> "Tiempo"
+    "prep time" -> "Tiempo de preparación"
+    "cook time" -> "Tiempo de cocción"
+    "description" -> "Descripción"
+    else -> key.replaceFirstChar { it.uppercase() }
+}

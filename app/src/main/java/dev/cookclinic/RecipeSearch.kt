@@ -10,7 +10,7 @@ internal class RecipeSearch(recipes: List<RecipeSummary>) {
     }
     fun find(query: String): List<RecipeSummary> {
         val normalized = normalize(query)
-        return entries.filter { (_, text) -> text.contains(normalized) }.map { it.first }
+        return entries.mapNotNull { (recipe, text) -> if (normalized in text) recipe else null }
     }
     companion object {
         private val marks = Regex("\\p{M}+")

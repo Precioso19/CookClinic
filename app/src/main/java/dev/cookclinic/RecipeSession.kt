@@ -26,7 +26,7 @@ data class AppState(
     val server: String = "", val api: RecipeService? = null,
     val recipes: List<RecipeSummary> = emptyList(), val loading: Boolean = false,
     val selected: RecipeSummary? = null, val detail: RecipeDetail? = null,
-    val detailLoading: Boolean = false, val error: String? = null
+    val error: String? = null
 )
 
 /** Owns request cancellation and bounded loading independently of Android's lifecycle. */
@@ -38,69 +38,61 @@ internal class RecipeSession(
 ) {
     private val mutable = MutableStateFlow(AppState(server = initialServer))
     val state = mutable.asStateFlow()
-    private var connectionJob: Job? = null
-    private var detailJob: Job? = null
+    private var activeLoad: Job? = null
 
     fun connect(address: String) {
         val api = try { serviceFactory(address) } catch (e: IllegalArgumentException) {
             mutable.value = mutable.value.copy(error = e.message)
             return
         }
-        connectionJob?.cancel()
-        detailJob?.cancel()
         val previous = mutable.value
-        mutable.value = AppState(
-            server = api.base.toString(), api = api, loading = true,
+        val collection = AppState(
+            server = api.base.toString(), api = api,
             recipes = previous.recipes.takeIf { previous.api?.base == api.base }.orEmpty()
         )
-        connectionJob = scope.launch {
+        load(collection, api::recipes) { recipes ->
+            saveServer(collection.server)
+            collection.copy(recipes = recipes)
+        }
+    }
+
+    fun open(recipe: RecipeSummary) {
+        val api = mutable.value.api ?: return
+        val screen = mutable.value.copy(selected = recipe, detail = null, loading = false, error = null)
+        load(screen, { api.detail(recipe) }) { detail -> screen.copy(detail = detail) }
+    }
+
+    private fun <T> load(screen: AppState, request: suspend () -> T, onSuccess: (T) -> AppState) {
+        activeLoad?.cancel()
+        mutable.value = screen.copy(loading = true)
+        activeLoad = scope.launch {
             try {
-                val recipes = withTimeout(CONNECTION_TIMEOUT_MS) { api.recipes() }
+                val result = withTimeout(CONNECTION_TIMEOUT_MS) { request() }
                 currentCoroutineContext().ensureActive()
-                saveServer(api.base.toString())
-                mutable.value = mutable.value.copy(recipes = recipes, loading = false)
-            } catch (e: TimeoutCancellationException) {
-                mutable.value = mutable.value.copy(loading = false, error = timeoutMessage())
+                mutable.value = onSuccess(result)
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                mutable.value = mutable.value.copy(loading = false, error = message(e))
+                currentCoroutineContext().ensureActive()
+                if (e is CancellationException && e !is TimeoutCancellationException) throw e
+                mutable.value = screen.copy(error = message(e))
             }
         }
     }
 
     fun cancelConnection() {
-        if (!mutable.value.loading) return
-        connectionJob?.cancel()
+        if (!mutable.value.loading || mutable.value.selected != null) return
+        activeLoad?.cancel()
         mutable.value = mutable.value.copy(loading = false, error = "Conexión cancelada. Puedes reintentar o configurar otro servidor.")
     }
 
-    fun open(recipe: RecipeSummary) {
-        val api = mutable.value.api ?: return
-        connectionJob?.cancel()
-        detailJob?.cancel()
-        mutable.value = mutable.value.copy(selected = recipe, detail = null, detailLoading = true, loading = false, error = null)
-        detailJob = scope.launch {
-            try {
-                val detail = withTimeout(CONNECTION_TIMEOUT_MS) { api.detail(recipe) }
-                currentCoroutineContext().ensureActive()
-                mutable.value = mutable.value.copy(detail = detail, detailLoading = false)
-            } catch (e: TimeoutCancellationException) {
-                mutable.value = mutable.value.copy(detailLoading = false, error = timeoutMessage())
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                mutable.value = mutable.value.copy(detailLoading = false, error = message(e))
-            }
-        }
-    }
-
     fun back() {
-        detailJob?.cancel()
-        mutable.value = mutable.value.copy(selected = null, detail = null, detailLoading = false, error = null)
+        if (mutable.value.selected == null) return
+        activeLoad?.cancel()
+        mutable.value = mutable.value.copy(selected = null, detail = null, loading = false, error = null)
     }
 
-    private fun timeoutMessage() = "No se pudo conectar en 12 segundos. Comprueba la dirección, la red y que CookCLI esté activo."
     private fun message(e: Exception) = when (e) {
-        is java.io.InterruptedIOException -> timeoutMessage()
+        is TimeoutCancellationException, is java.io.InterruptedIOException ->
+            "No se pudo conectar en ${CONNECTION_TIMEOUT_MS / 1000} segundos. Comprueba la dirección, la red y que CookCLI esté activo."
         is java.net.ConnectException, is java.net.UnknownHostException -> "No se pudo conectar. Comprueba la dirección y que estés en la misma red que CookCLI."
         is org.json.JSONException -> "La respuesta no es compatible con la API de CookCLI. Comprueba la URL."
         else -> e.message ?: "No se pudo cargar la receta."

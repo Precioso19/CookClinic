@@ -129,6 +129,6 @@ class RecipeSessionTest {
         assertNull(session.state.value.selected)
         assertNull(session.state.value.detail)
         assertNull(session.state.value.error)
-        assertFalse(session.state.value.detailLoading)
+        assertFalse(session.state.value.loading)
     }
 }
