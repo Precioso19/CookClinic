@@ -20,6 +20,16 @@ internal class FakeRecipes(address: String = "http://localhost:9080/") : RecipeS
     override suspend fun detail(summary: RecipeSummary, scale: Double) = loadDetail(summary)
     override suspend fun thumbnail(path: String): String? = null
     override fun imageUrl(image: String?) = image
+    var list = ShoppingList()
+    var onAdd: suspend (ShoppingRecipe) -> Unit = {}
+    var onCheck: suspend (String, Boolean) -> Unit = { _, _ -> }
+    val changes = kotlinx.coroutines.flow.MutableSharedFlow<ShoppingChange>()
+    override suspend fun shoppingList() = list
+    override suspend fun checkedProducts() = list.checked
+    override suspend fun addRecipe(recipe: ShoppingRecipe) = onAdd(recipe)
+    override suspend fun checkProduct(name: String, checked: Boolean) = onCheck(name, checked)
+    override suspend fun removeRecipe(entry: ListEntry) { list = ShoppingList() }
+    override fun shoppingChanges() = changes
 }
 internal val sampleRecipe = RecipeSummary("Avena.cook", "Avena con plátano", "Desayuno", listOf("rápido"))
 internal val sampleDetail = RecipeDetail("Avena con plátano", null,

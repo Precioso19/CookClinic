@@ -7,7 +7,11 @@ data class RecipeSummary(val path: String, val title: String, val description: S
 data class Ingredient(val name: String, val quantity: String, val note: String)
 data class Section(val name: String, val paragraphs: List<Paragraph>)
 data class Paragraph(val text: String, val isStep: Boolean, val timers: List<CookTimer> = emptyList())
-data class RecipeDetail(val title: String, val image: String?, val ingredients: List<Ingredient>, val cookware: List<String>, val sections: List<Section>, val metadata: List<Pair<String, String>>)
+data class RecipeDetail(
+    val title: String, val image: String?, val ingredients: List<Ingredient>, val cookware: List<String>,
+    val sections: List<Section>, val metadata: List<Pair<String, String>>,
+    val references: List<String> = emptyList()
+)
 
 internal fun JSONObject.string(key: String): String = if (isNull(key)) "" else optString(key)
 internal fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
@@ -92,6 +96,12 @@ object RecipeJson {
             val value = meta.opt(key)
             key to if (value is JSONArray) (0 until value.length()).joinToString(", ") { value.optString(it) } else value?.toString().orEmpty()
         }.toList()
-        return RecipeDetail(meta.string("title").ifBlank { fallbackTitle }, json.string("image").ifBlank { null }, ingredientList, cookware.objects().map { name(it) }, sections, metadata)
+        val references = ingredients.objects().mapNotNull { item ->
+            val ref = item.optJSONObject("reference") ?: return@mapNotNull null
+            val parts = ref.optJSONArray("components") ?: JSONArray()
+            ((0 until parts.length()).map { parts.getString(it) } + ref.getString("name")).joinToString("/")
+        }.distinct()
+        return RecipeDetail(meta.string("title").ifBlank { fallbackTitle }, json.string("image").ifBlank { null },
+            ingredientList, cookware.objects().map { name(it) }, sections, metadata, references)
     }
 }

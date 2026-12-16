@@ -3,6 +3,10 @@ package dev.cookclinic
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
@@ -12,11 +16,16 @@ import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+internal class CookHttpException(override val message: String) : IOException(message)
 
 class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(CONNECTION_TIMEOUT_MS, TimeUnit.MILLISECONDS).build()) : RecipeService {
     override val base: HttpUrl = normalize(address)
@@ -34,16 +43,26 @@ class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.B
     private fun url(endpoint: String, path: String? = null): HttpUrl = base.newBuilder().addPathSegments("api/$endpoint").apply { path?.split('/')?.forEach { addPathSegment(it) } }.build()
     override fun imageUrl(image: String?): String? = image?.let { base.resolve(it)?.takeIf { resolved -> resolved.scheme in setOf("http", "https") }?.toString() }
 
-    private suspend fun json(url: HttpUrl): JSONObject = slots.withPermit {
-        val body = suspendCancellableCoroutine<String> { continuation ->
-            val call = client.newCall(Request.Builder().url(url).header("Accept", "application/json").build())
+    private val posts by lazy { client.newBuilder().retryOnConnectionFailure(false).followRedirects(false).build() }
+
+    private suspend fun request(url: HttpUrl, payload: String? = null): String = slots.withPermit {
+        suspendCancellableCoroutine { continuation ->
+            val request = Request.Builder().url(url).header("Accept", "application/json")
+            if (payload != null) request.post(payload.toRequestBody("application/json".toMediaType()))
+            val call = (if (payload == null) client else posts).newCall(request.build())
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) { if (continuation.isActive) continuation.resumeWithException(e) }
                 override fun onResponse(call: Call, response: Response) {
                     response.use {
                         try {
-                            if (!it.isSuccessful) throw IOException(when(it.code) { 401 -> "El servidor requiere autenticación."; 403 -> "Acceso rechazado. Comprueba el host permitido en CookCLI."; 404 -> "Receta o API no encontrada. Comprueba la dirección y la versión de CookCLI."; else -> "El servidor respondió HTTP ${it.code}." })
+                            if (!it.isSuccessful) throw CookHttpException(when (it.code) {
+                                401 -> "El servidor requiere autenticación."
+                                403 -> "Acceso rechazado. Comprueba los permisos y el host permitido en CookCLI."
+                                404 -> "Receta o API no encontrada. Comprueba la dirección y la versión de CookCLI."
+                                409 -> "La lista cambió en otro dispositivo. Actualízala antes de continuar."
+                                else -> "El servidor respondió HTTP ${it.code}."
+                            })
                             val text = it.body?.string() ?: throw IOException("Respuesta vacía del servidor.")
                             if (continuation.isActive) continuation.resume(text)
                         } catch (e: Exception) { if (continuation.isActive) continuation.resumeWithException(e) }
@@ -51,7 +70,65 @@ class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.B
                 }
             })
         }
-        withContext(Dispatchers.Default) { JSONObject(body) }
+    }
+
+    private suspend fun json(url: HttpUrl) = withContext(Dispatchers.Default) { JSONObject(request(url)) }
+
+    override suspend fun shoppingList(): ShoppingList = withContext(Dispatchers.Default) {
+        val looseItems = async { JSONArray(request(url("shopping_list/extra_items"))) }
+        val entries = JSONArray(request(url("shopping_list/items")))
+        val input = ShoppingJson.aggregateRequest(entries, looseItems.await())
+        if (input.length() == 0) return@withContext ShoppingList()
+        ShoppingJson.parse(entries, JSONObject(request(url("shopping_list"), input.toString())))
+    }
+
+    override suspend fun checkedProducts() = withContext(Dispatchers.Default) {
+        JSONArray(request(url("shopping_list/checked"))).strings().map { it.lowercase() }.toSet()
+    }
+
+    override suspend fun addRecipe(recipe: ShoppingRecipe) {
+        val payload = JSONObject().put("path", recipe.path).put("scale", recipe.scale)
+            .put("included_references", JSONArray(recipe.references))
+        request(url("shopping_list/add"), payload.toString())
+    }
+
+    override suspend fun removeRecipe(entry: ListEntry) {
+        request(url("shopping_list/remove"), JSONObject().put("path", entry.path).put("index", entry.index).toString())
+    }
+
+    override suspend fun checkProduct(name: String, checked: Boolean) {
+        val action = if (checked) "check" else "uncheck"
+        request(url("shopping_list/$action"), JSONObject().put("name", name).toString())
+    }
+
+    // CookCLI sends one data line per event and a keep-alive every 30 seconds.
+    override fun shoppingChanges() = callbackFlow {
+        val stream = client.newBuilder().callTimeout(0, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).build()
+        val call = stream.newCall(Request.Builder().url(url("shopping_list/events"))
+            .header("Accept", "text/event-stream").build())
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) { close() }
+            override fun onResponse(call: Call, response: Response) {
+                response.use {
+                    try {
+                        if (!it.isSuccessful || it.body?.contentType()?.subtype != "event-stream") return
+                        val source = it.body!!.source()
+                        while (true) {
+                            val line = source.readUtf8Line() ?: break
+                            if (!line.startsWith("data:")) continue
+                            val file = JSONObject(line.substringAfter(':')).string("file")
+                            val change = if (file == "checked") ShoppingChange.CHECKED else ShoppingChange.LIST
+                            if (trySendBlocking(change).isFailure) break
+                        }
+                    } catch (_: IOException) {
+                        // The screen still supports a manual refresh if the stream disconnects.
+                    } catch (_: org.json.JSONException) {
+                        // A proxy or an older server may return a different event format.
+                    } finally { close() }
+                }
+            }
+        })
+        awaitClose { call.cancel() }
     }
     override suspend fun recipes(): List<RecipeSummary> = withContext(Dispatchers.Default) { RecipeJson.listing(json(url("recipes"))) }
     override suspend fun detail(summary: RecipeSummary, scale: Double): RecipeDetail = withContext(Dispatchers.Default) {

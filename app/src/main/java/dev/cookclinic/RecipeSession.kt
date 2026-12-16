@@ -14,7 +14,7 @@ import okhttp3.HttpUrl
 
 internal const val CONNECTION_TIMEOUT_MS = 12_000L
 
-interface RecipeService {
+interface RecipeService : ShoppingService {
     val base: HttpUrl
     suspend fun recipes(): List<RecipeSummary>
     suspend fun detail(summary: RecipeSummary, scale: Double = 1.0): RecipeDetail

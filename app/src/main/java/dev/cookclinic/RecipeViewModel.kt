@@ -3,6 +3,9 @@ package dev.cookclinic
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 class RecipeViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("connection", 0)
@@ -11,6 +14,17 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
         preferences.edit().putString("server", server).apply()
     })
     val state = session.state
+    internal var shopping by mutableStateOf<ShoppingSession?>(null)
+        private set
+
+    internal fun showShopping(addition: ShoppingRecipe? = null) {
+        val api = state.value.api ?: return
+        if (shopping == null) shopping = ShoppingSession(api, viewModelScope, addition)
+    }
+
+    internal fun closeShopping() {
+        if (shopping?.state?.value?.saving != true) shopping = null
+    }
 
     init { if (savedServer.isNotBlank()) session.connect(savedServer) }
     fun connect(address: String) = session.connect(address)

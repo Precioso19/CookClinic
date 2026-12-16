@@ -26,6 +26,66 @@ import org.robolectric.annotation.GraphicsMode
 class RecipeScreensTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun shoppingDialogRefreshesAndReturnsToTheSameRecipe() {
+        val api = FakeRecipes().apply { list = groceries }
+        val show = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            MaterialTheme {
+                DetailScreen(AppState(api = api, selected = sampleRecipe, detail = sampleDetail),
+                    Modifier.fillMaxSize(), addToList = { show.value = true }) {}
+                if (show.value) {
+                    val session = androidx.compose.runtime.remember { ShoppingSession(api, scope) }
+                    ShoppingDialog(session) { show.value = false }
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Aumentar raciones").performClick()
+        compose.onNodeWithText("Añadir a la lista de compras").performScrollTo().performClick()
+        compose.onNodeWithText("1 de 3 comprados").assertIsDisplayed()
+        compose.runOnIdle { api.list = ShoppingList() }
+        compose.onNodeWithContentDescription("Actualizar lista").performClick()
+        compose.onNodeWithText("No hay productos por comprar").assertExists()
+        compose.onNodeWithContentDescription("Compartir pendientes").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Volver").performClick()
+        compose.onNodeWithText("Raciones: 3").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w390dp-h800dp-port")
+    fun scaledRecipeAndShoppingControls() {
+        val detail = AppState(api = FakeRecipes(), selected = sampleRecipe, detail = sampleDetail)
+        var added: ShoppingRecipe? = null
+        var removed: ListEntry? = null
+        var ticked: String? = null
+        val show = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                if (!show.value) {
+                    DetailScreen(detail, Modifier.fillMaxSize(), addToList = { added = it; show.value = true }) {}
+                } else {
+                    ShoppingScreen(ShoppingState(list = groceries, loading = false), {}, {},
+                        { product, done -> if (done) ticked = product.name }, { removed = it })
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Aumentar raciones").performClick()
+        compose.onNodeWithText("Añadir a la lista de compras").performScrollTo().performClick()
+        compose.onNodeWithText("1 de 3 comprados").assertIsDisplayed()
+        assertTrue(added == ShoppingRecipe("Avena.cook", 1.5, emptyList()))
+        compose.onNodeWithText("Leche").assertIsOn()
+        compose.onNodeWithText("Tomates").assertIsOff().performClick()
+        assertTrue(ticked == "Tomates")
+        compose.onNodeWithContentDescription("Compartir pendientes").assertIsEnabled()
+        saveScreenshot("shopping")
+        compose.onNodeWithText("Ver recetas (1) ▾").performClick()
+        compose.onNodeWithContentDescription("Quitar Crema de la lista").performClick()
+        compose.onNodeWithText("Cancelar").performClick()
+        assertTrue(removed == null)
+        compose.onNodeWithContentDescription("Quitar Crema de la lista").performClick()
+        compose.onNodeWithText("Quitar").performClick()
+        assertTrue(removed == groceries.entries.single())
+    }
+
     @Test fun `landscape large font keeps tabs reachable despite long description and photo`() {
         compose.setContent {
             val density = LocalDensity.current

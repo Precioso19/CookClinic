@@ -2,7 +2,16 @@
 
 Cliente Android ligero para [CookCLI](https://github.com/cooklang/cookcli), escrito en Kotlin y Jetpack Compose, con Material 3, colores dinámicos Material You (Android 12+) y modo oscuro. Android 8.0 o posterior.
 
-## Novedades de la versión 0.2.0
+## Lista de compras en la versión 0.3.0
+
+1. Abre una receta, ajusta las raciones en **Ingredientes** y pulsa **Añadir a la lista de compras**. Se añade una entrada a la lista compartida del servidor. Si añades una receta dos veces, contará dos veces.
+2. Abre el carrito desde la colección o la ficha. CookCLI suma cantidades compatibles, descuenta la despensa y agrupa por los pasillos de `aisle.conf`. Los productos sin pasillo aparecen en **Otros**. También se incluyen los artículos sueltos y las entradas de menús que ya estén en la lista.
+3. Toca un producto para marcarlo o desmarcarlo en todos los clientes. Las casillas de la pestaña Ingredientes siguen siendo independientes. El botón de compartir abre el menú de Android con los productos pendientes agrupados por pasillo.
+4. En **Ver recetas**, pulsa la cruz y confirma para retirar una entrada. La receta se conserva en tu colección.
+
+La lista requiere conexión y permisos de escritura en CookCLI. Al añadir una receta se incluyen las referencias a subrecetas y se omiten los ingredientes opcionales. Puedes elegir los opcionales desde la web de CookCLI. Mientras la pantalla está abierta en primer plano, la app escucha los cambios del servidor. Al volver a la app se actualiza la lista. Si la conexión en vivo se corta, pulsa **Actualizar lista**. Si falla una adición, revisa la lista antes de repetirla para evitar duplicados.
+
+## Funciones de la versión 0.2.0
 
 - Combina la búsqueda con carpetas y etiquetas. Desliza la fila de filtros para ver todas las opciones. «Receta al azar» elige entre los resultados visibles.
 - Marca el corazón en Ingredientes para guardar favoritos. El móvil recuerda las últimas 20 recetas distintas por servidor. Los datos se guardan por ruta y no se envían a CookCLI.
@@ -31,7 +40,7 @@ La app consulta las recetas del servidor; no ejecuta CookCLI dentro del móvil. 
 - Dirección del servidor persistente; conexión limitada a 12 segundos con estado visible, cancelación y reintento. Un error al actualizar conserva la colección que ya se había cargado del mismo servidor.
 - Rejilla y listas perezosas, imágenes solo para las tarjetas visibles, caché de Coil y hasta cuatro solicitudes API simultáneas. Las peticiones se cancelan al abandonar la pantalla o cambiar de servidor.
 
-Las recetas sin foto muestran un icono. Para fotos locales, coloca `Nombre de receta.jpg` junto a `Nombre de receta.cook`; también se admiten las imágenes que resuelva CookCLI desde metadatos. Esta versión es de lectura y requiere conexión; no incluye edición, sincronización sin conexión ni menús `.menu`.
+Las recetas sin foto muestran un icono. Para fotos locales, coloca `Nombre de receta.jpg` junto a `Nombre de receta.cook`. También se admiten las imágenes que resuelva CookCLI desde metadatos. La app requiere conexión. Solo modifica la lista de compras del servidor. No edita recetas ni permite navegar por archivos `.menu`.
 
 ## Compilar y descargar el APK
 
@@ -60,7 +69,12 @@ Implementación basada en CookCLI 0.42.0, revisión `2bdb328ccc049d3385b355ca3ae
 
 Las pruebas incluyen una respuesta capturada del servidor oficial CookCLI 0.42.0 con sus recetas de ejemplo y los ejemplos JSON de su documentación, resolución de referencias en pasos, cantidades, árboles con rutas antiguas absolutas, prefijos de despliegue, caché de miniaturas, errores HTTP y validación de direcciones. No se ha probado contra tu servidor personal; necesitarás introducir su dirección al abrir la app.
 
+La lista usa `GET /api/shopping_list/items` y `extra_items` para leer la selección, `POST /api/shopping_list` para calcular cantidades y los endpoints `add`, `remove`, `check` y `uncheck` para guardar cambios. Los eventos de `events` que solo afectan a las casillas consultan `checked` sin recalcular los ingredientes.
+
 ## Pruebas de regresión
+
+- Añadir una receta de dos raciones ajustada a tres y comprobar el factor 1,5 en la web de CookCLI. Volver al móvil y verificar que la receta solo se haya añadido una vez.
+- Marcar un producto desde la web y comprobar que en el móvil se tacha y desaparece del texto compartido. Desmarcarlo en el móvil y verificarlo en la web.
 
 - Conectar a un servidor inaccesible: debe aparecer el estado «Conectando», un botón para cancelar y, en un máximo de 12 segundos, un error con reintento. Durante la espera no se anuncia una colección de cero recetas.
 - Volver a configurar el servidor válido: la colección debe recuperarse y no deben aparecer resultados de la conexión anterior.

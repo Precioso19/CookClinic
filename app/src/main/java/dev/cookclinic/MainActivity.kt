@@ -76,13 +76,16 @@ fun CookClinic(model: RecipeViewModel = viewModel()) {
         TopAppBar(title = { Text(if (cooking) "Modo cocina" else if (state.selected == null) "CookClinic" else "Tu receta", fontWeight = FontWeight.Bold) }, navigationIcon = {
             if (state.selected != null) IconButton(onClick = { if (cooking) cooking = false else model.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver") }
         }, actions = {
+            if (state.api != null && !cooking) IconButton(onClick = { model.showShopping() }) {
+                Icon(Icons.Rounded.ShoppingCart, "Lista de compras")
+            }
             if (state.api != null && state.selected == null) IconButton(onClick = { model.connect(state.server) }, enabled = !state.loading) { Icon(Icons.Rounded.Refresh, "Actualizar recetas") }
             IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Settings, "Configurar servidor") }
         })
     }) { padding ->
         val modifier = Modifier.fillMaxSize().padding(padding).imePadding()
         when {
-            state.selected != null -> DetailScreen(state, modifier, cooking, { cooking = it }) { model.open(state.selected!!) }
+            state.selected != null -> DetailScreen(state, modifier, cooking, { cooking = it }, model::showShopping) { model.open(state.selected!!) }
             state.server.isBlank() && state.api == null -> Column(modifier.verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.Center) {
                 Icon(painterResource(R.drawable.ic_food), null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(24.dp))
@@ -99,6 +102,7 @@ fun CookClinic(model: RecipeViewModel = viewModel()) {
         }
     }
     if (settings) ConnectionDialog(state.server, { settings = false }) { address -> model.connect(address); settings = false }
+    model.shopping?.let { ShoppingDialog(it, model::closeShopping) }
 }
 
 @Composable
@@ -211,7 +215,10 @@ private fun ErrorNotice(message: String, retry: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DetailScreen(state: AppState, modifier: Modifier = Modifier, cooking: Boolean = false, onCooking: (Boolean) -> Unit = {}, retry: () -> Unit) {
+internal fun DetailScreen(
+    state: AppState, modifier: Modifier = Modifier, cooking: Boolean = false,
+    onCooking: (Boolean) -> Unit = {}, addToList: (ShoppingRecipe) -> Unit = {}, retry: () -> Unit
+) {
     if (state.loading) { Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     if (state.error != null) {
         Column(modifier.verticalScroll(rememberScrollState()).padding(20.dp)) { ErrorNotice(state.error, retry) }
@@ -302,6 +309,16 @@ internal fun DetailScreen(state: AppState, modifier: Modifier = Modifier, cookin
                                     }
                                     if (recipe.sections.any { it.paragraphs.isNotEmpty() }) {
                                         Button({ onCooking(true) }, enabled = !scaling && !scaleError) { Text("Empezar a cocinar") }
+                                    }
+                                    if (recipe.ingredients.isNotEmpty()) {
+                                        OutlinedButton({
+                                            val scale = if (base == null) 1.0 else target.toDouble() / base
+                                            addToList(ShoppingRecipe(path, scale, original.references))
+                                        }, enabled = !scaling && !scaleError) {
+                                            Icon(Icons.Rounded.ShoppingCart, null)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Añadir a la lista de compras")
+                                        }
                                     }
                                 }
                             }
