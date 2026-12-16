@@ -236,6 +236,14 @@ internal fun DetailScreen(
     var recipe by remember(original) { mutableStateOf(original) }
     var scaling by remember { mutableStateOf(false) }
     var scaleError by remember { mutableStateOf(false) }
+    var chooseOptional by rememberSaveable(path) { mutableStateOf(false) }
+    val shoppingRecipe = ShoppingRecipe(path, if (base == null) 1.0 else target.toDouble() / base, original.references)
+    if (chooseOptional) {
+        OptionalIngredients(original.optionalIngredients, { chooseOptional = false }) { selected ->
+            chooseOptional = false
+            addToList(shoppingRecipe.copy(optional = selected))
+        }
+    }
     LaunchedEffect(target, original) {
         val selected = state.selected ?: return@LaunchedEffect
         val api = state.api ?: return@LaunchedEffect
@@ -312,8 +320,8 @@ internal fun DetailScreen(
                                     }
                                     if (recipe.ingredients.isNotEmpty()) {
                                         OutlinedButton({
-                                            val scale = if (base == null) 1.0 else target.toDouble() / base
-                                            addToList(ShoppingRecipe(path, scale, original.references))
+                                            if (original.optionalIngredients.isEmpty()) addToList(shoppingRecipe)
+                                            else chooseOptional = true
                                         }, enabled = !scaling && !scaleError) {
                                             Icon(Icons.Rounded.ShoppingCart, null)
                                             Spacer(Modifier.width(8.dp))

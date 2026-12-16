@@ -26,6 +26,85 @@ import org.robolectric.annotation.GraphicsMode
 class RecipeScreensTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun offlineTicksSurviveSessionRecreationAndReachServerOnce() = kotlinx.coroutines.test.runTest {
+        val server = "https://example.test/restart/"
+        val api = FakeRecipes(server).apply { list = groceries }
+        var jobs = 0
+        val session = ShoppingSession(api, this, cache = ShoppingCache(compose.activity, server)) { jobs++ }
+        session.synchronize()
+        api.onList = { throw java.net.ConnectException() }
+        session.synchronize()
+        session.check(groceries.aisles.first().products.first(), true)
+        session.check(groceries.aisles.first().products.last(), true)
+        assertTrue(jobs == 1)
+        val reopened = ShoppingSession(api, this, cache = ShoppingCache(compose.activity, server))
+        assertTrue(reopened.state.value.visible()!!.purchased == 3)
+        val sent = mutableListOf<String>()
+        api.onList = { api.list }
+        api.onCheck = { name, _ ->
+            sent.add(name)
+            api.list = api.list.copy(checked = api.list.checked + name.lowercase())
+        }
+        reopened.synchronize()
+        reopened.synchronize()
+        assertTrue(sent.sorted() == listOf("Cebolla", "Tomates"))
+        assertTrue(ShoppingCache(compose.activity, server).read().changes == 0)
+    }
+
+    @Test fun shoppingCacheSurvivesReopeningAndSeparatesServerPrefixes() {
+        val server = "https://example.test/home/"
+        val cache = ShoppingCache(compose.activity, server)
+        val cart = groceries.copy(extras = listOf(ExtraItem("Leche", "250%ml")), warnings = listOf("Aviso"))
+        val state = ShoppingState(list = cart, lastSync = 12345L, pending = mapOf("tomates" to true, "leche" to false),
+            drafts = listOf(Draft("abc", "Papel", done = true), Draft("def", "Jabón", review = true)))
+        cache.save(state)
+        val restored = ShoppingCache(compose.activity, server).read()
+        assertTrue(restored == state)
+        assertTrue(restored.visible()!!.purchased == 2)
+        assertTrue(ShoppingCache(compose.activity, "https://example.test/work/").read().visible() == null)
+        ShoppingSessions.schedule(compose.activity, server)
+        val scheduler = compose.activity.getSystemService(android.app.job.JobScheduler::class.java)!!
+        assertTrue(scheduler.allPendingJobs.any { it.extras.getString("server") == server })
+    }
+
+    @Test @Config(qualifiers = "w390dp-h800dp-port")
+    fun offlineControlsAndManualProduct() {
+        var line = ""
+        val offline = ShoppingState(list = groceries, loading = false, lastSync = 1760000000000L,
+            readError = "Sin conexión con CookCLI", pending = mapOf("tomates" to true))
+        compose.setContent {
+            MaterialTheme { ShoppingScreen(offline, {}, {}, { _, _ -> }, {}, addItem = { line = it }) }
+        }
+        compose.onNodeWithText("Cambios pendientes · 1").assertIsDisplayed()
+        compose.onNodeWithText("Tomates").assertIsOn().assertIsEnabled()
+        compose.onNodeWithContentDescription("Compartir pendientes").assertIsEnabled()
+        saveScreenshot("offline-shopping")
+        compose.onNodeWithText("Ocultar comprados").performClick()
+        compose.onNodeWithText("Tomates").assertDoesNotExist()
+        compose.onNodeWithText("Lácteos").assertDoesNotExist()
+        compose.onNodeWithText("Cebolla").assertIsDisplayed()
+        compose.onNodeWithText("Mostrar comprados").performClick()
+        compose.onNodeWithText("Leche").assertIsOn()
+        compose.onNodeWithContentDescription("Añadir producto").performClick()
+        compose.onNodeWithText("Añadir").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextInput("Detergente 2 l")
+        compose.onNodeWithText("Añadir").performClick()
+        assertTrue(line == "Detergente 2 l")
+    }
+
+    @Test @Config(qualifiers = "w390dp-h800dp-port")
+    fun optionalIngredientsStartUncheckedAndOnlySelectedNamesAreSent() {
+        var result: ShoppingRecipe? = null
+        val detail = sampleDetail.copy(optionalIngredients = listOf("Sal", "Pimienta"))
+        val state = AppState(api = FakeRecipes(), selected = sampleRecipe, detail = detail)
+        compose.setContent { MaterialTheme { DetailScreen(state, addToList = { result = it }) {} } }
+        compose.onNodeWithText("Añadir a la lista de compras").performScrollTo().performClick()
+        compose.onNodeWithText("Sal").assertIsOff().performClick()
+        compose.onNodeWithText("Pimienta").assertIsOff()
+        compose.onNodeWithText("Añadir a la lista").performClick()
+        assertTrue(result?.optional == listOf("Sal"))
+    }
+
     @Test fun shoppingDialogRefreshesAndReturnsToTheSameRecipe() {
         val api = FakeRecipes().apply { list = groceries }
         val show = androidx.compose.runtime.mutableStateOf(false)

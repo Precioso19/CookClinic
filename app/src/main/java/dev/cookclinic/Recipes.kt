@@ -10,7 +10,8 @@ data class Paragraph(val text: String, val isStep: Boolean, val timers: List<Coo
 data class RecipeDetail(
     val title: String, val image: String?, val ingredients: List<Ingredient>, val cookware: List<String>,
     val sections: List<Section>, val metadata: List<Pair<String, String>>,
-    val references: List<String> = emptyList()
+    val references: List<String> = emptyList(),
+    val optionalIngredients: List<String> = emptyList()
 )
 
 internal fun JSONObject.string(key: String): String = if (isNull(key)) "" else optString(key)
@@ -101,7 +102,9 @@ object RecipeJson {
             val parts = ref.optJSONArray("components") ?: JSONArray()
             ((0 until parts.length()).map { parts.getString(it) } + ref.getString("name")).joinToString("/")
         }.distinct()
+        val optional = ingredients.objects().filter { "OPT" in it.string("modifiers") }
+            .map { it.string("name") }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         return RecipeDetail(meta.string("title").ifBlank { fallbackTitle }, json.string("image").ifBlank { null },
-            ingredientList, cookware.objects().map { name(it) }, sections, metadata, references)
+            ingredientList, cookware.objects().map { name(it) }, sections, metadata, references, optional)
     }
 }

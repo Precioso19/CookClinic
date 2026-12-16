@@ -113,7 +113,7 @@ class ShoppingTest {
         assertEquals(1, adds)
     }
 
-    @Test fun failedWriteDoesNotTickOrDuplicateAndRefreshCanRecover() = runTest {
+    @Test fun failedWriteKeepsLocalTickAndRefreshCanRecover() = runTest {
         val deferred = CompletableDeferred<Unit>()
         var calls = 0
         val api = FakeRecipes().apply {
@@ -128,17 +128,18 @@ class ShoppingTest {
         deferred.complete(Unit)
         runCurrent()
         assertEquals(1, calls)
-        assertNotNull(session.state.value.writeError)
+        assertNotNull(session.state.value.readError)
         assertEquals(groceries, session.state.value.list)
+        assertEquals(2, session.state.value.visible()!!.purchased)
+        assertEquals(1, session.state.value.changes)
+        api.onCheck = { _, _ -> calls++ }
         session.reload()
         runCurrent()
         assertFalse(session.state.value.loading)
-        assertNull(session.state.value.writeError)
-        api.onCheck = { _, _ -> }
-        session.check(product, true)
-        runCurrent()
+        assertEquals(2, calls)
+        assertEquals(0, session.state.value.changes)
         assertEquals(2, session.state.value.list!!.purchased)
-        assertNull(session.state.value.writeError)
+        assertNull(session.state.value.readError)
         session.remove(groceries.entries.single())
         runCurrent()
         assertEquals(ShoppingList(), session.state.value.list)

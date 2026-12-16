@@ -21,10 +21,14 @@ internal class FakeRecipes(address: String = "http://localhost:9080/") : RecipeS
     override suspend fun thumbnail(path: String): String? = null
     override fun imageUrl(image: String?) = image
     var list = ShoppingList()
+    var onList: suspend () -> ShoppingList = { list }
+    var onItem: suspend (String) -> String = { it }
+    override suspend fun addItem(line: String) = onItem(line)
+    override suspend fun removeItem(item: ExtraItem) { list = list.copy(extras = list.extras - item) }
     var onAdd: suspend (ShoppingRecipe) -> Unit = {}
     var onCheck: suspend (String, Boolean) -> Unit = { _, _ -> }
     val changes = kotlinx.coroutines.flow.MutableSharedFlow<ShoppingChange>()
-    override suspend fun shoppingList() = list
+    override suspend fun shoppingList() = onList()
     override suspend fun checkedProducts() = list.checked
     override suspend fun addRecipe(recipe: ShoppingRecipe) = onAdd(recipe)
     override suspend fun checkProduct(name: String, checked: Boolean) = onCheck(name, checked)

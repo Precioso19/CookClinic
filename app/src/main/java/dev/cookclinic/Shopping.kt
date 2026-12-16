@@ -4,10 +4,11 @@ import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class ShoppingRecipe(val path: String, val scale: Double, val references: List<String>)
+data class ShoppingRecipe(val path: String, val scale: Double, val references: List<String>, val optional: List<String> = emptyList())
+data class ExtraItem(val name: String, val quantity: String?)
 data class ListEntry(val path: String, val name: String, val scale: Double, val index: Int)
-data class Product(val name: String, val quantity: String, val optional: Boolean = false) {
-    val key = name.lowercase()
+data class Product(val name: String, val quantity: String, val optional: Boolean = false, val draftId: String? = null) {
+    val key = draftId ?: name.lowercase()
     val label = if (optional) "$name (opcional)" else name
 }
 data class Aisle(val name: String, val products: List<Product>)
@@ -15,7 +16,8 @@ data class ShoppingList(
     val entries: List<ListEntry> = emptyList(),
     val aisles: List<Aisle> = emptyList(),
     val checked: Set<String> = emptySet(),
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    val extras: List<ExtraItem> = emptyList()
 ) {
     val total = aisles.sumOf { it.products.size }
     val purchased = aisles.sumOf { aisle -> aisle.products.count { it.key in checked } }
@@ -40,6 +42,8 @@ interface ShoppingService {
     suspend fun shoppingList(): ShoppingList
     suspend fun checkedProducts(): Set<String>
     suspend fun addRecipe(recipe: ShoppingRecipe)
+    suspend fun addItem(line: String): String
+    suspend fun removeItem(item: ExtraItem)
     suspend fun removeRecipe(entry: ListEntry)
     suspend fun checkProduct(name: String, checked: Boolean)
     fun shoppingChanges(): Flow<ShoppingChange>

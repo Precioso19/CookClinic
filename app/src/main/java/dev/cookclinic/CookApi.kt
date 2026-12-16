@@ -77,9 +77,12 @@ class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.B
     override suspend fun shoppingList(): ShoppingList = withContext(Dispatchers.Default) {
         val looseItems = async { JSONArray(request(url("shopping_list/extra_items"))) }
         val entries = JSONArray(request(url("shopping_list/items")))
-        val input = ShoppingJson.aggregateRequest(entries, looseItems.await())
+        val extras = looseItems.await()
+        val input = ShoppingJson.aggregateRequest(entries, extras)
         if (input.length() == 0) return@withContext ShoppingList()
-        ShoppingJson.parse(entries, JSONObject(request(url("shopping_list"), input.toString())))
+        ShoppingJson.parse(entries, JSONObject(request(url("shopping_list"), input.toString()))).copy(
+            extras = extras.objects().map { ExtraItem(it.getString("name"), it.string("quantity").ifBlank { null }) }
+        )
     }
 
     override suspend fun checkedProducts() = withContext(Dispatchers.Default) {
@@ -89,7 +92,19 @@ class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.B
     override suspend fun addRecipe(recipe: ShoppingRecipe) {
         val payload = JSONObject().put("path", recipe.path).put("scale", recipe.scale)
             .put("included_references", JSONArray(recipe.references))
+            .put("optional_ingredients", JSONArray(recipe.optional))
         request(url("shopping_list/add"), payload.toString())
+    }
+
+    override suspend fun addItem(line: String): String {
+        val payload = JSONObject().put("lines", JSONArray().put(line))
+        val response = JSONObject(request(url("shopping_list/add_items"), payload.toString()))
+        return response.getJSONArray("added").getJSONObject(0).getString("row")
+    }
+
+    override suspend fun removeItem(item: ExtraItem) {
+        val payload = JSONObject().put("name", item.name).put("quantity", item.quantity)
+        request(url("shopping_list/remove_extra_item"), payload.toString())
     }
 
     override suspend fun removeRecipe(entry: ListEntry) {

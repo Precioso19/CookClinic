@@ -19,14 +19,23 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
 
     internal fun showShopping(addition: ShoppingRecipe? = null) {
         val api = state.value.api ?: return
-        if (shopping == null) shopping = ShoppingSession(api, viewModelScope, addition)
+        if (shopping != null) return
+        val cart = ShoppingSessions.get(getApplication(), api)
+        shopping = cart
+        if (addition != null) cart.addRecipe(addition)
     }
 
     internal fun closeShopping() {
         if (shopping?.state?.value?.saving != true) shopping = null
     }
 
-    init { if (savedServer.isNotBlank()) session.connect(savedServer) }
+    init {
+        if (savedServer.isNotBlank()) {
+            session.connect(savedServer)
+            // Android drops non-persistent jobs on reboot. Restore pending work on the next launch.
+            if (ShoppingCache(application, savedServer).read().needsSync) ShoppingSessions.schedule(application, savedServer)
+        }
+    }
     fun connect(address: String) = session.connect(address)
     fun cancelConnection() = session.cancelConnection()
     fun open(recipe: RecipeSummary) = session.open(recipe)
