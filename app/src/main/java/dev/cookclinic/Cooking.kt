@@ -90,7 +90,11 @@ internal fun CookingScreen(state: AppState, recipe: RecipeDetail, modifier: Modi
     val steps = remember(recipe) { instructions(recipe) }
     var index by rememberSaveable { mutableIntStateOf(0) }
     val current = steps[index]
-    val photos by produceState<Map<Pair<Int, Int>, String>>(emptyMap(), state.selected) {
+    val photos by produceState(state.local?.photos.orEmpty(), state.selected, state.local) {
+        if (state.local != null) {
+            value = state.local.photos
+            return@produceState
+        }
         val path = state.selected?.path ?: return@produceState
         try {
             value = state.api?.stepPhotos(path).orEmpty()

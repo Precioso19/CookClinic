@@ -1,6 +1,7 @@
 package dev.cookclinic
 
 import java.io.IOException
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -20,6 +21,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.coroutines.resume
@@ -45,9 +47,12 @@ class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.B
 
     private val posts by lazy { client.newBuilder().retryOnConnectionFailure(false).followRedirects(false).build() }
 
-    private suspend fun request(url: HttpUrl, payload: String? = null): String = slots.withPermit {
+    private suspend fun request(url: HttpUrl, payload: String? = null) = fetch(url, payload) { it.string() }
+
+    private suspend fun <T> fetch(url: HttpUrl, payload: String? = null, accept: String = "application/json",
+                                  read: (ResponseBody) -> T): T = slots.withPermit {
         suspendCancellableCoroutine { continuation ->
-            val request = Request.Builder().url(url).header("Accept", "application/json")
+            val request = Request.Builder().url(url).header("Accept", accept)
             if (payload != null) request.post(payload.toRequestBody("application/json".toMediaType()))
             val call = (if (payload == null) client else posts).newCall(request.build())
             continuation.invokeOnCancellation { call.cancel() }
@@ -63,8 +68,8 @@ class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.B
                                 409 -> "La lista cambió en otro dispositivo. Actualízala antes de continuar."
                                 else -> "El servidor respondió HTTP ${it.code}."
                             })
-                            val text = it.body?.string() ?: throw IOException("Respuesta vacía del servidor.")
-                            if (continuation.isActive) continuation.resume(text)
+                            val result = read(it.body ?: throw IOException("Respuesta vacía del servidor."))
+                            if (continuation.isActive) continuation.resume(result)
                         } catch (e: Exception) { if (continuation.isActive) continuation.resumeWithException(e) }
                     }
                 }
@@ -146,16 +151,42 @@ class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.B
         awaitClose { call.cancel() }
     }
     override suspend fun recipes(): List<RecipeSummary> = withContext(Dispatchers.Default) { RecipeJson.listing(json(url("recipes"))) }
+    internal suspend fun document(path: String) = json(url("recipes", path))
+
+    internal suspend fun search(query: String): Set<String> = withContext(Dispatchers.Default) {
+        val endpoint = url("search").newBuilder().addQueryParameter("q", query).build()
+        JSONArray(request(endpoint)).objects().map { it.getString("path").replace('\\', '/') }.toSet()
+    }
+
+    internal suspend fun savePhoto(address: String, target: File) {
+        val source = address.toHttpUrlOrNull() ?: throw IOException()
+        fetch(source, accept = "image/*") { body ->
+            val input = body.byteStream()
+            target.outputStream().buffered().use { output ->
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 24 * 1024 * 1024) throw IOException("Imagen demasiado grande")
+                    output.write(buffer, 0, count)
+                }
+                if (total == 0 || body.contentType()?.type == "text") throw IOException("Imagen inválida")
+            }
+        }
+    }
+
     override suspend fun detail(summary: RecipeSummary, scale: Double): RecipeDetail = withContext(Dispatchers.Default) {
         val request = url("recipes", summary.path).newBuilder()
         if (scale != 1.0) request.addQueryParameter("scale", scale.toString())
         RecipeJson.detail(json(request.build()), summary.title)
     }
 
-    private data class Photos(val cover: String?, val steps: Map<Pair<Int, Int>, String>)
+    internal data class Photos(val cover: String?, val steps: Map<Pair<Int, Int>, String>)
 
-    private suspend fun photos(path: String): Photos {
-        synchronized(images) { images[path]?.let { return it } }
+    internal suspend fun photos(path: String, fresh: Boolean = false): Photos {
+        if (!fresh) synchronized(images) { images[path]?.let { return it } }
         val data = json(url("recipe_image", path))
         val steps = buildMap {
             for (section in data.optJSONArray("sections")?.objects().orEmpty()) {

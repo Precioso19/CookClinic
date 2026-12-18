@@ -2,10 +2,14 @@ package dev.cookclinic
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import java.io.File
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.LocalDensity
@@ -25,6 +29,122 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RecipeScreensTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun autoDownloadFavoritesAndRefreshOnlySelectedRecipes() {
+        MockWebServer().use { server ->
+            val address = server.url("/").toString()
+            val app = compose.activity.application
+            Library(app, address).favorite("Avena.cook", true)
+            val prefs = app.getSharedPreferences("connection", 0)
+            Options(auto = true).save(prefs, address)
+            val listing = """{"children":{"a":{"path":"Avena.cook","name":"Avena","recipe":{}},
+                "b":{"path":"Pan.cook","name":"Pan","recipe":{}}}}"""
+            fun enqueue(title: String) {
+                server.enqueue(MockResponse().setBody(listing))
+                server.enqueue(MockResponse().setBody("""{"recipe":{"metadata":{"map":{"title":"$title"}}}}"""))
+                server.enqueue(MockResponse().setBody("""{"sections":[]}"""))
+            }
+            enqueue("Primera")
+            lateinit var model: RecipeViewModel
+            compose.setContent { androidx.compose.material3.Text("CookClinic") }
+            compose.runOnIdle { model = RecipeViewModel(app); model.connect(address) }
+            fun awaitTitle(title: String) {
+                compose.waitUntil(8000) {
+                    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                    check(model.state.value.error == null && model.notice == null) {
+                        "${model.state.value.error} ${model.notice} requests=${server.requestCount}"
+                    }
+                    model.saved["Avena.cook"]?.detail?.title == title
+                }
+            }
+            awaitTitle("Primera")
+            assertTrue(model.saved.size == 1 && server.requestCount == 3)
+            enqueue("Actualizada")
+            compose.runOnIdle { model.connect(address) }
+            awaitTitle("Actualizada")
+            assertTrue(server.requestCount == 6)
+            compose.runOnIdle {
+                model.open(model.saved.getValue("Avena.cook").summary)
+                assertTrue(model.state.value.detail?.title == "Actualizada")
+                assertTrue(model.state.value.local != null)
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w390dp-h860dp-port")
+    fun offlineLibrarySearchViewAndSort() {
+        val recipe = sampleRecipe.copy(minutes = 10)
+        val other = sampleRecipe.copy(title = "Tortilla", path = "Tortilla.cook", minutes = 5)
+        val saved = SavedRecipe(recipe, sampleDetail.copy(ingredients = listOf(Ingredient("Canela", "1 g", ""))), null, emptyMap(), false)
+        val api = FakeRecipes()
+        var options by androidx.compose.runtime.mutableStateOf(Options())
+        var query by androidx.compose.runtime.mutableStateOf("")
+        var opened: RecipeSummary? = null
+        compose.setContent {
+            MaterialTheme {
+                CollectionScreen(AppState(api = api, connected = true, recipes = listOf(recipe, other)),
+                    query, { query = it }, Modifier.fillMaxSize(), {}, {}, mapOf(recipe.path to saved),
+                    options, { options = it }) { opened = it }
+            }
+        }
+        saveScreenshot("collection-05")
+        compose.onNodeWithText("Ver lista").performClick()
+        assertTrue(options.compact)
+        compose.onNodeWithText("Nombre ▾").performClick()
+        compose.onNodeWithText("Duración").performClick()
+        assertTrue(options.order == "Duración")
+        compose.onNodeWithText("Sin conexión").performClick()
+        compose.onNodeWithText("Tortilla").assertDoesNotExist()
+        compose.onNodeWithText("Ingredientes").performClick()
+        compose.runOnIdle { query = "canela" }
+        compose.onNodeWithText("Guardada · 10 min").assertIsDisplayed()
+        compose.onNodeWithText(recipe.title).performClick()
+        assertTrue(opened == recipe)
+        compose.runOnIdle { query = "vainilla" }
+        compose.onNodeWithText("No hay recetas para esta búsqueda.").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w390dp-h860dp-port")
+    fun settingsPersistAndSeparateServers() {
+        val prefs = compose.activity.getSharedPreferences("options-test", 0)
+        val server = "https://example.org/one/"
+        var options by androidx.compose.runtime.mutableStateOf(Options())
+        compose.setContent {
+            MaterialTheme {
+                SettingsScreen(AppState(server = server, api = FakeRecipes(server), connected = true), options,
+                    compose.activity.noBackupFilesDir, 1, { options = it; it.save(prefs, server) }, {}, {})
+            }
+        }
+        compose.onNodeWithText("Oscuro").performClick()
+        compose.onNodeWithText("Lista").performClick()
+        compose.onNodeWithText("Duración").performClick()
+        compose.onNode(isToggleable() and hasClickAction()).performScrollTo().performClick()
+        assertTrue(Options.read(prefs, server) == Options("Oscuro", true, "Duración", true))
+        assertTrue(!Options.read(prefs, "https://example.org/two/").auto)
+        compose.onNodeWithText("Licencias").performScrollTo().performClick()
+        compose.onNodeWithText("Apache License 2.0").assertExists()
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.onNodeWithText("CookClinic ${BuildConfig.VERSION_NAME}").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w390dp-h820dp-port")
+    fun saveAndRemoveRequireExplicitActions() {
+        val copy = SavedRecipe(sampleRecipe, sampleDetail, null, emptyMap(), false)
+        var saved by androidx.compose.runtime.mutableStateOf<SavedRecipe?>(null)
+        compose.setContent {
+            MaterialTheme {
+                DetailScreen(AppState(api = FakeRecipes(), selected = sampleRecipe, detail = sampleDetail),
+                    saved = saved, download = { saved = if (it) null else copy }) {}
+            }
+        }
+        compose.onNodeWithText("Guardar sin conexión").performClick()
+        compose.onNodeWithText("Guardada · Quitar descarga").performClick()
+        compose.onNodeWithText("Cancelar").performClick()
+        assertTrue(saved != null)
+        compose.onNodeWithText("Guardada · Quitar descarga").performClick()
+        compose.onNodeWithText("Quitar").performClick()
+        assertTrue(saved == null)
+    }
 
     @Test fun offlineTicksSurviveSessionRecreationAndReachServerOnce() = kotlinx.coroutines.test.runTest {
         val server = "https://example.test/restart/"

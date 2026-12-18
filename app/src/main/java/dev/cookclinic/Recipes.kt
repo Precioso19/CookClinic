@@ -3,7 +3,7 @@ package dev.cookclinic
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class RecipeSummary(val path: String, val title: String, val description: String, val tags: List<String>)
+data class RecipeSummary(val path: String, val title: String, val description: String, val tags: List<String>, val minutes: Int? = null)
 data class Ingredient(val name: String, val quantity: String, val note: String)
 data class Section(val name: String, val paragraphs: List<Paragraph>)
 data class Paragraph(val text: String, val isStep: Boolean, val timers: List<CookTimer> = emptyList())
@@ -32,7 +32,8 @@ object RecipeJson {
                     is String -> value.split(',').map { it.trim() }
                     else -> emptyList()
                 }
-                result += RecipeSummary(path, meta.string("title").ifBlank { node.string("name").removeSuffix(".cook") }, meta.string("description"), tags)
+                result += RecipeSummary(path, meta.string("title").ifBlank { node.string("name").removeSuffix(".cook") },
+                    meta.string("description"), tags, durationMinutes(meta))
             }
             node.optJSONObject("children")?.let { children -> children.keys().forEach { key -> children.optJSONObject(key)?.let(::walk) } }
         }

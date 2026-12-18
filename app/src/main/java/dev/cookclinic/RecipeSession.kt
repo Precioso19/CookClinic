@@ -27,7 +27,7 @@ data class AppState(
     val server: String = "", val api: RecipeService? = null,
     val recipes: List<RecipeSummary> = emptyList(), val loading: Boolean = false,
     val selected: RecipeSummary? = null, val detail: RecipeDetail? = null,
-    val error: String? = null
+    val error: String? = null, val connected: Boolean = false, val local: SavedRecipe? = null
 )
 
 /** Owns request cancellation and bounded loading independently of Android's lifecycle. */
@@ -53,12 +53,17 @@ internal class RecipeSession(
         )
         load(collection, api::recipes) { recipes ->
             saveServer(collection.server)
-            collection.copy(recipes = recipes)
+            collection.copy(recipes = recipes, connected = true)
         }
     }
 
-    fun open(recipe: RecipeSummary) {
+    fun open(recipe: RecipeSummary, local: SavedRecipe? = null) {
         val api = mutable.value.api ?: return
+        if (local != null) {
+            activeLoad?.cancel()
+            mutable.value = mutable.value.copy(selected = recipe, local = local, detail = local.detail, loading = false, error = null)
+            return
+        }
         val screen = mutable.value.copy(selected = recipe, detail = null, loading = false, error = null)
         load(screen, { api.detail(recipe) }) { detail -> screen.copy(detail = detail) }
     }
@@ -88,7 +93,7 @@ internal class RecipeSession(
     fun back() {
         if (mutable.value.selected == null) return
         activeLoad?.cancel()
-        mutable.value = mutable.value.copy(selected = null, detail = null, loading = false, error = null)
+        mutable.value = mutable.value.copy(selected = null, detail = null, local = null, loading = false, error = null)
     }
 
     private fun message(e: Exception) = when (e) {

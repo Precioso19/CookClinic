@@ -2,6 +2,24 @@
 
 Cliente Android ligero para [CookCLI](https://github.com/cooklang/cookcli), escrito en Kotlin y Jetpack Compose, con Material 3, colores dinámicos Material You (Android 12+) y modo oscuro. Android 8.0 o posterior.
 
+## Recetario sin conexión en la versión 0.5.0
+
+1. Con el servidor accesible, abre una receta y pulsa **Guardar sin conexión** en Ingredientes. La marca **Guardada** confirma que el móvil tiene una copia. Incluye las cantidades originales, pasos, notas, temporizadores y fotos disponibles, incluidas las de cada paso.
+2. En **Ajustes → Sin conexión** puedes activar **Descargar favoritos de este servidor**. Se descargan los favoritos existentes y los nuevos. Desactivar la opción o quitar el corazón conserva las copias. Para borrar solo la copia del dispositivo, usa **Guardada · Quitar descarga**. Si la receta sigue siendo favorita y la descarga automática está activa, se recuperará al actualizar.
+3. Pulsa **Sin conexión** en la colección para mostrar únicamente las descargas. Se pueden consultar, compartir y cocinar sin red. Si falla la conexión al iniciar, la colección muestra las copias del servidor seleccionado. El ajuste de raciones y el envío de recetas a compras siguen requiriendo CookCLI.
+
+La app revisa las descargas al conectar y al pulsar **Actualizar recetas**. Al iniciar reutiliza las fotos si la receta y las direcciones de imagen siguen iguales. Si solo sustituiste una foto sin cambiar su nombre, pulsa **Actualizar recetas**. Si falla una actualización se conserva la copia completa anterior. Las recetas retiradas del servidor se pueden borrar manualmente del móvil.
+
+### Buscar y ordenar
+
+La búsqueda habitual consulta títulos, descripciones y etiquetas. Activa **Ingredientes** para buscar uno o varios términos, por ejemplo `leche harina`. Todos deben aparecer en los ingredientes. Las descargas se consultan localmente. Para otras recetas, la app usa `GET /api/search?q=…` y verifica los ingredientes de los resultados en grupos de tres. Las consultas por ingredientes se envían al servidor configurado salvo cuando se filtra por descargas o no hay conexión.
+
+Usa el menú de orden para elegir **Nombre**, **Duración** o **Última consulta**. La duración usa el tiempo total o la suma de preparación y cocción. Las recetas sin duración conocida quedan al final. La vista **Recientes** muestra las últimas 20 visitas distintas. La app recuerda la vista de lista o cuadrícula y el orden.
+
+### Ajustes
+
+Desde el engranaje puedes cambiar de servidor, reconectar, elegir un tema, configurar la presentación y consultar la versión, el repositorio y las licencias. La caché temporal de imágenes admite 32, 64 o 128 MB. El valor inicial es 64 MB. Cambiar el límite o limpiar la caché conserva las recetas descargadas, las fotos guardadas explícitamente, las compras y los favoritos. Las descargas ocupan espacio adicional hasta que las retires.
+
 ## Compras sin conexión en la versión 0.4.0
 
 Antes de salir de casa, abre el carrito con acceso a CookCLI y comprueba la hora de la última sincronización. La aplicación conserva una copia privada por dirección de servidor, incluido el prefijo de ruta.
@@ -56,7 +74,7 @@ La app consulta las recetas del servidor; no ejecuta CookCLI dentro del móvil. 
 - Dirección del servidor persistente; conexión limitada a 12 segundos con estado visible, cancelación y reintento. Un error al actualizar conserva la colección que ya se había cargado del mismo servidor.
 - Rejilla y listas perezosas, imágenes solo para las tarjetas visibles, caché de Coil y hasta cuatro solicitudes API simultáneas. Las peticiones se cancelan al abandonar la pantalla o cambiar de servidor.
 
-Las recetas sin foto muestran un icono. Para fotos locales, coloca `Nombre de receta.jpg` junto a `Nombre de receta.cook`. También se admiten las imágenes que resuelva CookCLI desde metadatos. El recetario requiere conexión. La app solo modifica la lista de compras del servidor. No edita recetas ni permite navegar por archivos `.menu`.
+Las recetas sin foto muestran un icono. Para fotos locales, coloca `Nombre de receta.jpg` junto a `Nombre de receta.cook`. También se admiten las imágenes que resuelva CookCLI desde metadatos. Las fotos de más de 24 MiB se omiten en la descarga. La app solo modifica la lista de compras del servidor. No edita recetas ni permite navegar por archivos `.menu`.
 
 ## Compilar y descargar el APK
 

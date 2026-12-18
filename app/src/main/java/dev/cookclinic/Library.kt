@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import org.json.JSONArray
 
 internal class Library(context: Context, server: String) {
@@ -17,18 +18,16 @@ internal class Library(context: Context, server: String) {
     private val stars = "favorites/$server"
     private val history = "recent/$server"
     val favorites get() = prefs.getStringSet(stars, emptySet()).orEmpty()
-    val recent: List<String> get() {
-        val paths = JSONArray(prefs.getString(history, "[]") ?: "[]")
-        return List(paths.length()) { paths.getString(it) }
-    }
+    val visits get() = JSONArray(prefs.getString(history, "[]") ?: "[]").strings()
+    val recent get() = visits.take(20)
 
     fun favorite(path: String, enabled: Boolean) {
-        prefs.edit().putStringSet(stars, if (enabled) favorites + path else favorites - path).apply()
+        prefs.edit { putStringSet(stars, if (enabled) favorites + path else favorites - path) }
     }
 
     fun visit(path: String) {
-        val paths = listOf(path) + (recent - path).take(19)
-        prefs.edit().putString(history, JSONArray(paths).toString()).apply()
+        val paths = listOf(path) + (visits - path)
+        prefs.edit { putString(history, JSONArray(paths).toString()) }
     }
 }
 
@@ -65,13 +64,13 @@ internal fun Filters(
 }
 
 @Composable
-private fun FilterMenu(label: String, options: List<String>, current: String, choose: (String) -> Unit) {
+internal fun FilterMenu(label: String, options: List<String>, current: String, choose: (String) -> Unit, reset: Boolean = true) {
     if (options.isEmpty() && current.isEmpty()) return
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
-        FilterChip(current.isNotEmpty(), { expanded = true }, { Text(current.ifEmpty { label } + " ▾") })
+        FilterChip(reset && current.isNotEmpty(), { expanded = true }, { Text(current.ifEmpty { label } + " ▾") })
         DropdownMenu(expanded, { expanded = false }) {
-            DropdownMenuItem({ Text("Todas") }, { choose(""); expanded = false })
+            if (reset) DropdownMenuItem({ Text("Todas") }, { choose(""); expanded = false })
             options.forEach { value ->
                 DropdownMenuItem({ Text(value) }, { choose(value); expanded = false })
             }
