@@ -30,6 +30,105 @@ import org.robolectric.annotation.GraphicsMode
 class RecipeScreensTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test @Config(qualifiers = "w360dp-h780dp-port")
+    fun savedRecipeRemainsUsableOffline() {
+        val copy = SavedRecipe(sampleRecipe, sampleDetail, null, emptyMap(), false)
+        var cooking = false
+        compose.setContent {
+            MaterialTheme {
+                DetailScreen(AppState(api = FakeRecipes(), selected = sampleRecipe, detail = sampleDetail, local = copy),
+                    saved = copy, onCooking = { cooking = it }) {}
+            }
+        }
+        compose.onNodeWithContentDescription("Aumentar raciones").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Reducir raciones").assertIsNotEnabled()
+        compose.onNodeWithText("100 g").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Compartir receta").assertIsEnabled()
+        compose.onNodeWithText("Empezar a cocinar").performClick()
+        assertTrue(cooking)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h780dp-port")
+    fun failedResizeKeepsLastConfirmedIngredientsAndShoppingScale() {
+        val api = FakeRecipes().apply {
+            loadDetail = { sampleDetail.copy(ingredients = listOf(Ingredient("Avena", "150 g", ""))) }
+        }
+        var added: ShoppingRecipe? = null
+        compose.setContent {
+            MaterialTheme {
+                DetailScreen(AppState(connected = true, api = api, selected = sampleRecipe, detail = sampleDetail),
+                    addToList = { added = it }) {}
+            }
+        }
+        val plus = compose.onNodeWithContentDescription("Aumentar raciones")
+        plus.performClick()
+        compose.onNodeWithText("150 g").assertIsDisplayed()
+        api.loadDetail = { throw java.net.ConnectException() }
+        plus.performClick()
+        compose.onNodeWithText("Se mantienen", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Raciones: 3").assertIsDisplayed()
+        compose.onNodeWithText("150 g").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Compartir receta").assertIsEnabled()
+        compose.onNodeWithText("Empezar a cocinar").assertIsEnabled()
+        compose.onNodeWithText("Añadir a la lista de compras").performClick()
+        assertTrue(added?.scale == 1.5)
+        compose.onNodeWithContentDescription("Reducir raciones").performClick()
+        compose.onNodeWithText("100 g").assertIsDisplayed()
+        compose.onNodeWithText("Se mantienen", substring = true).assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w320dp-h760dp-port")
+    fun narrowCollectionWrapsControlsAndShowsTenRecentRecipes() {
+        val recipes = (1..10).map { sampleRecipe.copy(path = "Casa/$it.cook") }
+        val library = Library(compose.activity, "test")
+        recipes.forEach { library.visit(it.path) }
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.3f)) {
+                MaterialTheme {
+                    CollectionScreen(AppState(server = "test", recipes = recipes), "", {}, Modifier.fillMaxSize(), {}, {}) {}
+                }
+            }
+        }
+        compose.onNodeWithText("Ver lista").assertIsDisplayed()
+        compose.onNodeWithText("Filtros").performClick()
+        compose.onNodeWithText("Recientes").performClick()
+        compose.onNodeWithText("Etiquetas ▾").assertIsDisplayed()
+        compose.onNodeWithText("Filtros (1)").performClick()
+        compose.onNodeWithText("Última consulta ▾").assertIsDisplayed()
+        val bounds = compose.onNodeWithText("Al azar · 10").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(bounds.right <= compose.onRoot().getUnclippedBoundsInRoot().right)
+        saveScreenshot("collection-narrow")
+    }
+
+    @Test fun foregroundRetryOnlyWhenDisconnectedAndNotCancelled() {
+        MockWebServer().use { server ->
+            val address = server.url("/").toString()
+            server.enqueue(MockResponse().setResponseCode(503))
+            server.enqueue(MockResponse().setBody("""{"children":{}}"""))
+            lateinit var model: RecipeViewModel
+            compose.setContent { androidx.compose.material3.Text("CookClinic") }
+            compose.runOnIdle { model = RecipeViewModel(compose.activity.application); model.connect(address) }
+            fun awaitLoad() = compose.waitUntil(8000) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                !model.state.value.loading
+            }
+            awaitLoad()
+            assertTrue(!model.state.value.connected)
+            compose.runOnIdle { model.returnToForeground(); model.returnToForeground() }
+            awaitLoad()
+            compose.runOnIdle {
+                assertTrue(model.state.value.connected && server.requestCount == 2)
+                model.returnToForeground()
+                assertTrue(!model.state.value.loading)
+                model.connect(address)
+                model.cancelConnection()
+                model.returnToForeground()
+                assertTrue(!model.state.value.loading)
+            }
+        }
+    }
+
     @Test fun autoDownloadFavoritesAndRefreshOnlySelectedRecipes() {
         MockWebServer().use { server ->
             val address = server.url("/").toString()
@@ -93,6 +192,7 @@ class RecipeScreensTest {
         compose.onNodeWithText("Nombre ▾").performClick()
         compose.onNodeWithText("Duración").performClick()
         assertTrue(options.order == "Duración")
+        compose.onNodeWithText("Filtros").performClick()
         compose.onNodeWithText("Sin conexión").performClick()
         compose.onNodeWithText("Tortilla").assertDoesNotExist()
         compose.onNodeWithText("Ingredientes").performClick()
@@ -133,7 +233,7 @@ class RecipeScreensTest {
         var saved by androidx.compose.runtime.mutableStateOf<SavedRecipe?>(null)
         compose.setContent {
             MaterialTheme {
-                DetailScreen(AppState(api = FakeRecipes(), selected = sampleRecipe, detail = sampleDetail),
+                DetailScreen(AppState(connected = true, api = FakeRecipes(), selected = sampleRecipe, detail = sampleDetail),
                     saved = saved, download = { saved = if (it) null else copy }) {}
             }
         }
@@ -195,7 +295,7 @@ class RecipeScreensTest {
         compose.setContent {
             MaterialTheme { ShoppingScreen(offline, {}, {}, { _, _ -> }, {}, addItem = { line = it }) }
         }
-        compose.onNodeWithText("Cambios pendientes · 1").assertIsDisplayed()
+        compose.onNodeWithText("1 marca pendiente de sincronizar").assertIsDisplayed()
         compose.onNodeWithText("Tomates").assertIsOn().assertIsEnabled()
         compose.onNodeWithContentDescription("Compartir pendientes").assertIsEnabled()
         saveScreenshot("offline-shopping")
@@ -216,7 +316,7 @@ class RecipeScreensTest {
     fun optionalIngredientsStartUncheckedAndOnlySelectedNamesAreSent() {
         var result: ShoppingRecipe? = null
         val detail = sampleDetail.copy(optionalIngredients = listOf("Sal", "Pimienta"))
-        val state = AppState(api = FakeRecipes(), selected = sampleRecipe, detail = detail)
+        val state = AppState(connected = true, api = FakeRecipes(), selected = sampleRecipe, detail = detail)
         compose.setContent { MaterialTheme { DetailScreen(state, addToList = { result = it }) {} } }
         compose.onNodeWithText("Añadir a la lista de compras").performScrollTo().performClick()
         compose.onNodeWithText("Sal").assertIsOff().performClick()
@@ -231,7 +331,7 @@ class RecipeScreensTest {
         compose.setContent {
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             MaterialTheme {
-                DetailScreen(AppState(api = api, selected = sampleRecipe, detail = sampleDetail),
+                DetailScreen(AppState(connected = true, api = api, selected = sampleRecipe, detail = sampleDetail),
                     Modifier.fillMaxSize(), addToList = { show.value = true }) {}
                 if (show.value) {
                     val session = androidx.compose.runtime.remember { ShoppingSession(api, scope) }
@@ -252,7 +352,7 @@ class RecipeScreensTest {
 
     @Test @Config(qualifiers = "w390dp-h800dp-port")
     fun scaledRecipeAndShoppingControls() {
-        val detail = AppState(api = FakeRecipes(), selected = sampleRecipe, detail = sampleDetail)
+        val detail = AppState(connected = true, api = FakeRecipes(), selected = sampleRecipe, detail = sampleDetail)
         var added: ShoppingRecipe? = null
         var removed: ListEntry? = null
         var ticked: String? = null
@@ -290,7 +390,7 @@ class RecipeScreensTest {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 1.6f)) {
                 MaterialTheme {
-                    DetailScreen(AppState(api = FakeRecipes(), selected = sampleRecipe,
+                    DetailScreen(AppState(connected = true, api = FakeRecipes(), selected = sampleRecipe,
                         detail = sampleDetail.copy(image = "file:///missing-test-photo.jpg")), Modifier.fillMaxSize()) {}
                 }
             }
@@ -322,7 +422,7 @@ class RecipeScreensTest {
         val detail = sampleDetail.copy(sections = listOf(Section("Masa", listOf(
             Paragraph("Mezclar", true), Paragraph("Hornear", true, listOf(CookTimer("10 min", 600)))
         ))))
-        val state = AppState(api = FakeRecipes().apply { loadDetail = { detail } }, selected = sampleRecipe, detail = detail)
+        val state = AppState(connected = true, api = FakeRecipes().apply { loadDetail = { detail } }, selected = sampleRecipe, detail = detail)
         compose.setContent {
             MaterialTheme { DetailScreen(state, Modifier.fillMaxSize(), cooking.value, { cooking.value = it }) {} }
         }
@@ -362,11 +462,12 @@ class RecipeScreensTest {
                 CollectionScreen(state, "", {}, Modifier.fillMaxSize(), {}, {}) { selected = it }
             }
         }
-        compose.onNodeWithText("Carpetas ▾").performClick()
+        compose.onNodeWithText("Filtros").performClick()
+        compose.onNodeWithText("Carpetas ▾").performScrollTo().performClick()
         compose.onNodeWithText("Casa").performClick()
         compose.onNodeWithText("Etiquetas ▾").performClick()
         compose.onNode(hasText("rápido") and hasAnyAncestor(isPopup())).performClick()
-        compose.onNodeWithText("Receta al azar · 1").performScrollTo().performClick()
+        compose.onNodeWithText("Al azar · 1").performScrollTo().performClick()
         assertTrue(selected == breakfast)
     }
 

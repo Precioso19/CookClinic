@@ -33,6 +33,7 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
         private set
     private var reading: Job? = null
     private var interruptedLoad = false
+    private var connectionCancelled = false
     private var initialLoad = true
     private val queue = Mutex()
     private val jobs = mutableListOf<Job>()
@@ -115,7 +116,16 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
             if (ShoppingCache(application, savedServer).read().needsSync) ShoppingSessions.schedule(application, savedServer)
         }
     }
+    fun returnToForeground() {
+        val current = state.value
+        if (current.connected || current.loading || current.api == null || connectionCancelled) return
+        // Keep the open recipe and cooking step intact until the user returns to the collection.
+        if (current.local != null) interruptedLoad = true
+        else if (current.selected == null) connect(current.server)
+    }
+
     fun connect(address: String) {
+        connectionCancelled = false
         val previous = state.value.server
         session.connect(address)
         val server = state.value.server
@@ -130,13 +140,16 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
             queue.withLock { saved = OfflineBook(root, server).read() }
         }
     }
-    fun cancelConnection() = session.cancelConnection()
+    fun cancelConnection() {
+        connectionCancelled = true
+        session.cancelConnection()
+    }
     fun open(recipe: RecipeSummary) {
         interruptedLoad = state.value.loading && state.value.selected == null
         session.open(recipe, saved[recipe.path])
     }
     fun back() {
-        val retry = state.value.local != null && (interruptedLoad || saved.isEmpty()) && !state.value.connected
+        val retry = state.value.local != null && (interruptedLoad || saved.isEmpty()) && !state.value.connected && !connectionCancelled
         session.back()
         if (retry) connect(state.value.server)
     }

@@ -26,6 +26,25 @@ internal val groceries = ShoppingList(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShoppingTest {
+    @Test fun unconfirmedRecipeIsNotQueuedWithOfflineMarks() = runTest {
+        var submissions = 0
+        val api = FakeRecipes().apply {
+            list = groceries
+            onAdd = { submissions++; throw IOException() }
+        }
+        val session = ShoppingSession(api, this)
+        session.synchronize()
+        session.addRecipe(ShoppingRecipe("Avena.cook", 1.0, emptyList()))
+        runCurrent()
+        session.check(groceries.aisles.first().products.first(), true)
+        assertTrue(session.state.value.writeError!!.contains("envío de la receta"))
+        assertEquals(1, session.state.value.changes)
+        session.synchronize()
+        assertEquals(1, submissions)
+        assertNull(session.state.value.writeError)
+        assertEquals(0, session.state.value.changes)
+    }
+
     @Test fun sharesOnlyPendingProductsAndOmitsEmptyAisles() {
         assertEquals(1, groceries.purchased)
         assertEquals("Lista de compras\n\nVerduras\n• Tomates · 3\n• Cebolla · 150 g", groceries.pendingText())

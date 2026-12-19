@@ -2,17 +2,24 @@
 
 Cliente Android ligero para [CookCLI](https://github.com/cooklang/cookcli), escrito en Kotlin y Jetpack Compose, con Material 3, colores dinámicos Material You (Android 12+) y modo oscuro. Android 8.0 o posterior.
 
-## Recetario sin conexión en la versión 0.5.0
+## Novedades de la versión 0.5.1
+
+- **Raciones.** Si CookCLI está desconectado, los controles de cantidad quedan desactivados. Si se corta la conexión durante un ajuste, se conservan las últimas cantidades confirmadas para cocinar, compartir y calcular el factor de compras.
+- **Recetario.** El cambio de vista está junto al contador. Pulsa **Filtros** para ver todas las opciones. Al plegarlas, el número del botón indica cuántas siguen activas. El orden y **Al azar** pasan a otra fila si falta espacio.
+- **Reconexión.** Al volver desde otra aplicación con el recetario desconectado, CookClinic intenta conectarse una vez. Si hay una receta guardada abierta, espera hasta que vuelvas al recetario. Si cancelaste la conexión, pulsa **Actualizar recetas** para reintentar.
+- **Compras.** Las marcas pendientes y los productos manuales se indican por separado. Si no se pudo confirmar el envío de una receta, comprueba la lista antes de repetirlo. La app no reenvía automáticamente esa receta.
+
+## Recetario sin conexión
 
 1. Con el servidor accesible, abre una receta y pulsa **Guardar sin conexión** en Ingredientes. La marca **Guardada** confirma que el móvil tiene una copia. Incluye las cantidades originales, pasos, notas, temporizadores y fotos disponibles, incluidas las de cada paso.
 2. En **Ajustes → Sin conexión** puedes activar **Descargar favoritos de este servidor**. Se descargan los favoritos existentes y los nuevos. Desactivar la opción o quitar el corazón conserva las copias. Para borrar solo la copia del dispositivo, usa **Guardada · Quitar descarga**. Si la receta sigue siendo favorita y la descarga automática está activa, se recuperará al actualizar.
-3. Pulsa **Sin conexión** en la colección para mostrar únicamente las descargas. Se pueden consultar, compartir y cocinar sin red. Si falla la conexión al iniciar, la colección muestra las copias del servidor seleccionado. El ajuste de raciones y el envío de recetas a compras siguen requiriendo CookCLI.
+3. Pulsa **Filtros → Sin conexión** en la colección para mostrar únicamente las descargas. Se pueden consultar, compartir y cocinar sin red. Si falla la conexión al iniciar, la colección muestra las copias del servidor seleccionado. El ajuste de raciones y el envío de recetas a compras siguen requiriendo CookCLI.
 
 La app revisa las descargas al conectar y al pulsar **Actualizar recetas**. Al iniciar reutiliza las fotos si la receta y las direcciones de imagen siguen iguales. Si solo sustituiste una foto sin cambiar su nombre, pulsa **Actualizar recetas**. Si falla una actualización se conserva la copia completa anterior. Las recetas retiradas del servidor se pueden borrar manualmente del móvil.
 
 ### Buscar y ordenar
 
-La búsqueda habitual consulta títulos, descripciones y etiquetas. Activa **Ingredientes** para buscar uno o varios términos, por ejemplo `leche harina`. Todos deben aparecer en los ingredientes. Las descargas se consultan localmente. Para otras recetas, la app usa `GET /api/search?q=…` y verifica los ingredientes de los resultados en grupos de tres. Las consultas por ingredientes se envían al servidor configurado salvo cuando se filtra por descargas o no hay conexión.
+La búsqueda habitual consulta títulos, descripciones y etiquetas. Activa **Filtros → Ingredientes** para buscar uno o varios términos, por ejemplo `leche harina`. Todos deben aparecer en los ingredientes. Las descargas se consultan localmente. Para otras recetas, la app usa `GET /api/search?q=…` y verifica los ingredientes de los resultados en grupos de tres. Las consultas por ingredientes se envían al servidor configurado salvo cuando se filtra por descargas o no hay conexión.
 
 Usa el menú de orden para elegir **Nombre**, **Duración** o **Última consulta**. La duración usa el tiempo total o la suma de preparación y cocción. Las recetas sin duración conocida quedan al final. La vista **Recientes** muestra las últimas 20 visitas distintas. La app recuerda la vista de lista o cuadrícula y el orden.
 
@@ -47,7 +54,7 @@ Para guardar cambios en CookCLI se necesitan permisos de escritura. Al añadir u
 
 ## Funciones de la versión 0.2.0
 
-- Combina la búsqueda con carpetas y etiquetas. Desliza la fila de filtros para ver todas las opciones. «Receta al azar» elige entre los resultados visibles.
+- Combina la búsqueda con carpetas y etiquetas. Abre **Filtros** para ver todas las opciones. «Al azar» elige entre los resultados visibles.
 - Marca el corazón en Ingredientes para guardar favoritos. El móvil recuerda las últimas 20 recetas distintas por servidor. Los datos se guardan por ruta y no se envían a CookCLI.
 - Si la receta indica un número entero positivo de raciones, usa − y + para pedir al servidor las cantidades ajustadas. Al volver a abrir la receta se recuperan las cantidades originales. El botón de compartir envía como texto los ingredientes y los pasos de la versión mostrada.
 - «Empezar a cocinar» abre los pasos y notas en letra grande con progreso, fotos disponibles y controles de avance. Mantiene la pantalla encendida mientras el modo cocina está visible. Atrás regresa a la ficha.
@@ -115,6 +122,8 @@ La lista usa `GET /api/shopping_list/items` y `extra_items` para leer la selecci
 
 - Conectar a un servidor inaccesible: debe aparecer el estado «Conectando», un botón para cancelar y, en un máximo de 12 segundos, un error con reintento. Durante la espera no se anuncia una colección de cero recetas.
 - Volver a configurar el servidor válido: la colección debe recuperarse y no deben aparecer resultados de la conexión anterior.
+- Abrir una descarga sin servidor y comprobar que se puede cocinar y compartir. Con conexión, pasar de dos a tres raciones, detener CookCLI e intentar pasar a cuatro. Verificar que siguen visibles tres raciones y las cantidades correspondientes.
+- Con diez recetas recientes y la letra ampliada, verificar que se lee «Al azar · 10» y que todas las opciones de **Filtros** se alcanzan sin desplazamiento horizontal.
 - Abrir una receta en horizontal y con fuente grande: las pestañas deben seguir accesibles. Preparación abre directamente los pasos y los contenidos se pueden desplazar.
 - Buscar `platano`, `plátano` o `PLÁTANO`: deben coincidir en títulos, descripciones y etiquetas.
 

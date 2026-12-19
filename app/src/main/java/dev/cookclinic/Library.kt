@@ -1,15 +1,11 @@
 package dev.cookclinic
 
 import android.content.Context
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import org.json.JSONArray
 
@@ -54,13 +50,11 @@ internal fun Filters(
 ) {
     val tags = remember(recipes) { recipes.flatMap { it.tags }.filter { it.isNotBlank() }.distinct().sorted() }
     val paths = remember(recipes) { folders(recipes) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (label in listOf("Favoritos", "Recientes")) {
-            FilterChip(mode == label, { onMode(if (mode == label) "" else label) }, { Text(label) })
-        }
-        FilterMenu("Carpetas", paths, folder, onFolder)
-        FilterMenu("Etiquetas", tags, tag, onTag)
+    for (label in listOf("Favoritos", "Recientes")) {
+        FilterChip(mode == label, { onMode(if (mode == label) "" else label) }, { Text(label) })
     }
+    FilterMenu("Carpetas", paths, folder, onFolder)
+    FilterMenu("Etiquetas", tags, tag, onTag)
 }
 
 @Composable

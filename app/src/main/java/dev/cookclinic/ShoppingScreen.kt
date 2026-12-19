@@ -219,6 +219,8 @@ private fun SyncStatus(state: ShoppingState) {
         state.loading -> "Conectando…"
         state.readError != null -> state.readError
         !state.live -> "Sin actualizaciones en vivo"
+        state.saving || state.sending != null -> "Enviando cambios…"
+        state.changes == 0 && state.lastSync > 0 -> "Lista sincronizada"
         else -> "Conectado a CookCLI"
     }
     val context = LocalContext.current
@@ -227,7 +229,12 @@ private fun SyncStatus(state: ShoppingState) {
     Column(Modifier.padding(bottom = 10.dp)) {
         Text(status, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         if (time != null) Text("Última sincronización · $time", style = MaterialTheme.typography.bodySmall)
-        if (state.changes > 0) Text("Cambios pendientes · ${state.changes}", style = MaterialTheme.typography.labelLarge)
+        val marks = state.pending.size
+        val products = state.drafts.count { !it.review }
+        if (marks > 0) Text(if (marks == 1) "1 marca pendiente de sincronizar" else "$marks marcas pendientes de sincronizar",
+            style = MaterialTheme.typography.labelLarge)
+        if (products > 0) Text(if (products == 1) "1 producto pendiente de enviar" else "$products productos pendientes de enviar",
+            style = MaterialTheme.typography.labelLarge)
     }
 }
 

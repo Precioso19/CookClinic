@@ -87,7 +87,7 @@ internal class ShoppingSession(
     suspend fun synchronize(change: ShoppingChange = ShoppingChange.LIST) = lock.withLock {
         try {
             val previous = current.list
-            if (change == ShoppingChange.CHECKED && previous != null && !current.needsSync && current.readError == null) {
+            if (change == ShoppingChange.CHECKED && previous != null && !current.needsSync && current.readError == null && current.writeError == null) {
                 val marks = api.checkedProducts()
                 if (!current.needsSync) {
                     merge(previous.copy(checked = marks))
@@ -119,7 +119,8 @@ internal class ShoppingSession(
         val notice = if (skipped.isEmpty()) current.conflict else
             "CookCLI cambió o retiró estos productos. Se conservó el estado del servidor para ${skipped.joinToString()}."
         save(current.copy(list = remote, pending = remaining, lastSync = System.currentTimeMillis(),
-            loading = false, readError = null, conflict = notice))
+            loading = false, readError = null, conflict = notice, writeError = null,
+            message = current.writeError ?: current.message))
     }
 
     private fun ShoppingList.products(key: String) = aisles.flatMap { it.products }.filter { it.key == key }
@@ -207,11 +208,11 @@ internal class ShoppingSession(
         refreshes.value++
     }
 
-    fun addRecipe(recipe: ShoppingRecipe) = write("Receta añadida a la lista") { api.addRecipe(recipe) }
-    fun remove(entry: ListEntry) = write("Receta retirada de la lista") { api.removeRecipe(entry) }
-    fun removeItem(item: ExtraItem) = write("Producto retirado de la lista") { api.removeItem(item) }
+    fun addRecipe(recipe: ShoppingRecipe) = write("Receta añadida a la lista", "el envío de la receta") { api.addRecipe(recipe) }
+    fun remove(entry: ListEntry) = write("Receta retirada de la lista", "la retirada de la receta") { api.removeRecipe(entry) }
+    fun removeItem(item: ExtraItem) = write("Producto retirado de la lista", "la retirada del producto") { api.removeItem(item) }
 
-    private fun write(success: String, action: suspend () -> Unit) {
+    private fun write(success: String, operation: String, action: suspend () -> Unit) {
         if (current.saving) return
         mutable.value = current.copy(saving = true, writeError = null, message = null)
         scope.launch {
@@ -225,7 +226,10 @@ internal class ShoppingSession(
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     if (confirmed) failed(e)
-                    else mutable.value = current.copy(writeError = "No se pudo confirmar el cambio. Actualiza antes de repetir. " + explanation(e))
+                    else mutable.value = current.copy(
+                        writeError = "No se pudo confirmar $operation. Comprueba la lista antes de repetir.",
+                        readError = explanation(e)
+                    )
                 } finally {
                     mutable.value = current.copy(saving = false)
                 }
