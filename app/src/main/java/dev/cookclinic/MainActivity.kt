@@ -361,8 +361,14 @@ internal fun DetailScreen(
     }
     var tab by rememberSaveable(state.selected?.path) { mutableIntStateOf(0) }
     val checked = remember(state.selected?.path) { mutableStateMapOf<Int, Boolean>() }
-    if (cooking) {
-        CookingScreen(state.copy(local = saved), recipe, modifier) { onCooking(false) }
+    val steps = remember(recipe) { instructions(recipe) }
+    var step by remember(library, path, steps.size) { mutableIntStateOf(library.step(path, steps.size)) }
+    fun moveTo(index: Int) {
+        step = index
+        library.saveStep(path, index)
+    }
+    if (cooking && steps.isNotEmpty()) {
+        CookingScreen(state.copy(local = saved), recipe, modifier, steps, step, ::moveTo, checked) { onCooking(false) }
         return
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -427,8 +433,11 @@ internal fun DetailScreen(
                                     recipe.metadata.filter { it.first in listOf("prep time", "cook time", "time") }.forEach {
                                         Text("${metadataLabel(it.first)} · ${it.second}")
                                     }
-                                    if (recipe.sections.any { it.paragraphs.isNotEmpty() }) {
-                                        Button({ onCooking(true) }, enabled = !scaling) { Text("Empezar a cocinar") }
+                                    if (steps.isNotEmpty()) {
+                                        Button({ onCooking(true) }, enabled = !scaling) {
+                                            Text(if (step == 0) "Empezar a cocinar" else "Continuar · ${step + 1} de ${steps.size}")
+                                        }
+                                        if (step > 0) TextButton({ moveTo(0) }) { Text("Volver al inicio") }
                                     }
                                     if (recipe.ingredients.isNotEmpty()) {
                                         OutlinedButton({
@@ -442,7 +451,8 @@ internal fun DetailScreen(
                                     }
                                 }
                             }
-                            ingredients(recipe, image, compact, checked)
+                            photo(image, recipe.title, compact)
+                            ingredients(recipe, checked)
                         }
                         1 -> preparation(recipe.sections)
                         2 -> information(recipe, image, compact)
@@ -456,14 +466,11 @@ internal fun DetailScreen(
 private fun LazyListScope.photo(image: String?, title: String, compact: Boolean) {
     if (image == null) return
     item {
-        RecipeImage(image, title, Modifier.padding(20.dp).fillMaxWidth().height(if (compact) 100.dp else 220.dp))
+        RecipePhoto(image, title, Modifier.padding(20.dp).fillMaxWidth().height(if (compact) 100.dp else 220.dp))
     }
 }
 
-private fun LazyListScope.ingredients(
-    recipe: RecipeDetail, image: String?, compact: Boolean, checked: MutableMap<Int, Boolean>
-) {
-    photo(image, recipe.title, compact)
+internal fun LazyListScope.ingredients(recipe: RecipeDetail, checked: MutableMap<Int, Boolean>) {
     if (recipe.ingredients.isEmpty()) item { Text("Esta receta no indica ingredientes.", Modifier.padding(20.dp)) }
     itemsIndexed(recipe.ingredients) { index, ingredient ->
         val marked = checked[index] == true

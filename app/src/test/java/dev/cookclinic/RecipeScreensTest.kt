@@ -442,6 +442,74 @@ class RecipeScreensTest {
         compose.onNodeWithText("Raciones: 3").assertIsDisplayed()
     }
 
+    @Test fun cookingProgressIsLocalToServerAndRecipe() {
+        val library = Library(compose.activity, "one/")
+        library.saveStep("Casa/a", 2)
+        assertTrue(Library(compose.activity, "one/").step("Casa/a", 3) == 2)
+        assertTrue(library.step("Casa/b", 3) == 0)
+        assertTrue(Library(compose.activity, "one/Casa/").step("a", 3) == 0)
+        assertTrue(library.step("Casa/a", 2) == 0)
+        library.saveStep("Casa/a", 0)
+        assertTrue(library.step("Casa/a", 3) == 0)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h760dp-port")
+    fun offlineCookingSwipesResumesAndSharesChecksWithDetail() {
+        val cooking = androidx.compose.runtime.mutableStateOf(true)
+        val detail = sampleDetail.copy(sections = listOf(Section("", listOf(
+            Paragraph("Mezclar los ingredientes", true), Paragraph("Dejar enfriar", true)
+        ))))
+        val state = AppState(server = "offline", selected = sampleRecipe, detail = detail)
+        val copy = SavedRecipe(sampleRecipe, detail, null, emptyMap(), false)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+                MaterialTheme {
+                    DetailScreen(state, Modifier.fillMaxSize(), cooking.value, { cooking.value = it }, saved = copy) {}
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Aumentar texto").performClick()
+        assertTrue(Library(compose.activity, "offline").cookingTextSize == 28)
+        compose.onNodeWithText("Mezclar los ingredientes").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("Paso 2 de 2").assertIsDisplayed()
+        compose.onNodeWithText("Ingredientes").performClick()
+        compose.onNodeWithText("100 g").assertIsDisplayed()
+        compose.onNodeWithText("Avena").performClick()
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.onNodeWithText("Paso 2 de 2").assertIsDisplayed()
+        compose.runOnIdle { cooking.value = false }
+        compose.onNodeWithText("Avena").performScrollTo().assertIsOn()
+        compose.onNodeWithText("Continuar · 2 de 2").performScrollTo().performClick()
+        compose.onNodeWithText("Paso 2 de 2").performTouchInput { swipeRight() }
+        compose.onNodeWithText("Paso 1 de 2").assertIsDisplayed()
+        compose.onNodeWithText("Siguiente").performClick()
+        compose.onNodeWithText("Terminar").performClick()
+        compose.onNodeWithText("Empezar a cocinar").performScrollTo().assertIsDisplayed()
+        assertTrue(Library(compose.activity, "offline").step(sampleRecipe.path, 2) == 0)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h780dp-port")
+    fun downloadedStepPhotoCanBeEnlargedAndClosed() {
+        val file = File(compose.activity.cacheDir, "step.png")
+        file.outputStream().use {
+            Bitmap.createBitmap(50, 50, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        val copy = SavedRecipe(sampleRecipe, sampleDetail, null, mapOf((1 to 1) to file.absolutePath), false)
+        compose.setContent {
+            MaterialTheme {
+                DetailScreen(AppState(selected = sampleRecipe, detail = sampleDetail),
+                    Modifier.fillMaxSize(), cooking = true, saved = copy) {}
+            }
+        }
+        val photo = compose.onNodeWithContentDescription("Foto de Paso 1")
+        compose.waitUntil(5000) { photo.fetchSemanticsNode().config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled).not() }
+        photo.performClick()
+        compose.onNodeWithText("Ampliar ×2").performClick()
+        compose.onNodeWithText("Restablecer").performClick()
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.onNodeWithText("Paso 1 de 1").assertIsDisplayed()
+    }
+
     @Test fun librarySeparatesServersAndOrdersVisits() {
         val library = Library(compose.activity, "one")
         library.favorite("a", true)

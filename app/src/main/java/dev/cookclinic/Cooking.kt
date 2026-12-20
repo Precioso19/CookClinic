@@ -6,7 +6,14 @@ import android.content.Intent
 import android.provider.AlarmClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -78,7 +85,10 @@ internal fun instructions(recipe: RecipeDetail) = recipe.sections.flatMapIndexed
 }
 
 @Composable
-internal fun CookingScreen(state: AppState, recipe: RecipeDetail, modifier: Modifier, exit: () -> Unit) {
+internal fun CookingScreen(
+    state: AppState, recipe: RecipeDetail, modifier: Modifier, steps: List<Instruction>,
+    index: Int, moveTo: (Int) -> Unit, checked: MutableMap<Int, Boolean>, exit: () -> Unit
+) {
     val context = LocalContext.current
     val view = LocalView.current
     DisposableEffect(view) {
@@ -87,8 +97,15 @@ internal fun CookingScreen(state: AppState, recipe: RecipeDetail, modifier: Modi
         onDispose { view.keepScreenOn = previous }
     }
     BackHandler(onBack = exit)
-    val steps = remember(recipe) { instructions(recipe) }
-    var index by rememberSaveable { mutableIntStateOf(0) }
+    val library = rememberLibrary(state.server)
+    var size by remember { mutableIntStateOf(library.cookingTextSize) }
+    var showIngredients by rememberSaveable { mutableStateOf(false) }
+    if (showIngredients) {
+        AlertDialog(onDismissRequest = { showIngredients = false },
+            title = { Text("Ingredientes") },
+            text = { LazyColumn { ingredients(recipe, checked) } },
+            confirmButton = { TextButton({ showIngredients = false }) { Text("Cerrar") } })
+    }
     val current = steps[index]
     val photos by produceState(state.local?.photos.orEmpty(), state.selected, state.local) {
         if (state.local != null) {
@@ -105,13 +122,45 @@ internal fun CookingScreen(state: AppState, recipe: RecipeDetail, modifier: Modi
     }
     Column(modifier.padding(horizontal = 20.dp)) {
         LinearProgressIndicator(progress = { (index + 1f) / steps.size }, modifier = Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                if (recipe.ingredients.isNotEmpty()) {
+                    TextButton({ showIngredients = true }) { Text("Ingredientes") }
+                }
+            }
+            for (change in listOf(-4, 4)) {
+                val larger = change > 0
+                TextButton({
+                    size += change
+                    library.cookingTextSize = size
+                }, Modifier.width(52.dp).semantics {
+                    contentDescription = if (larger) "Aumentar texto" else "Reducir texto"
+                }, enabled = size + change in 16..40, contentPadding = PaddingValues(0.dp)) {
+                    Text(if (larger) "A+" else "A−")
+                }
+            }
+        }
         key(index) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+            Column(Modifier.weight(1f).fillMaxWidth().pointerInput(index, steps.size) {
+                val threshold = 56.dp.toPx()
+                var distance = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { distance = 0f },
+                    onHorizontalDrag = { _, dx -> distance += dx },
+                    onDragEnd = {
+                        when {
+                            distance < -threshold && index < steps.lastIndex -> moveTo(index + 1)
+                            distance > threshold && index > 0 -> moveTo(index - 1)
+                        }
+                    }
+                )
+            }.verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val kind = if (current.paragraph.isStep) "Paso" else "Nota"
                 Text(listOf(current.section, "$kind ${index + 1} de ${steps.size}").filter(String::isNotBlank).joinToString(" · "),
                     style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                Text(current.paragraph.text, style = MaterialTheme.typography.headlineSmall)
+                Text(current.paragraph.text, style = MaterialTheme.typography.headlineSmall,
+                    fontSize = size.sp, lineHeight = (size + 8).sp)
                 current.paragraph.timers.forEach { timer ->
                     FilledTonalButton(onClick = {
                         context.launchExternal(Intent(AlarmClock.ACTION_SET_TIMER)
@@ -119,13 +168,18 @@ internal fun CookingScreen(state: AppState, recipe: RecipeDetail, modifier: Modi
                             .putExtra(AlarmClock.EXTRA_MESSAGE, recipe.title + " · " + timer.label))
                     }) { Text("Temporizador · ${timer.label}") }
                 }
-                photos[current.key]?.let { RecipeImage(it, "Paso ${index + 1}", Modifier.fillMaxWidth().height(220.dp)) }
+                photos[current.key]?.let { RecipePhoto(it, "Paso ${index + 1}", Modifier.fillMaxWidth().height(220.dp)) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            OutlinedButton({ index-- }, enabled = index > 0) { Text("Anterior") }
+            OutlinedButton({ moveTo(index - 1) }, enabled = index > 0) { Text("Anterior") }
             val last = index == steps.lastIndex
-            Button({ if (last) exit() else index++ }) { Text(if (last) "Terminar" else "Siguiente") }
+            Button({
+                if (last) {
+                    moveTo(0)
+                    exit()
+                } else moveTo(index + 1)
+            }) { Text(if (last) "Terminar" else "Siguiente") }
         }
     }
 }

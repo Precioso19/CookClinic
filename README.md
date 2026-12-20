@@ -2,6 +2,14 @@
 
 Cliente Android ligero para [CookCLI](https://github.com/cooklang/cookcli), escrito en Kotlin y Jetpack Compose, con Material 3, colores dinámicos Material You (Android 12+) y modo oscuro. Android 8.0 o posterior.
 
+## Modo cocina en la versión 0.6.0
+
+- **Retomar una receta.** Pulsa **Empezar a cocinar** y avanza con los botones o desliza el paso hacia la izquierda. Desliza hacia la derecha para retroceder. Las notas también cuentan en el progreso.
+- **Continuar o reiniciar.** Atrás conserva la posición en el móvil por servidor y ruta. Al volver a abrir la receta, comprueba las raciones antes de pulsar **Continuar**. Las cantidades vuelven a las originales al cerrar la ficha. **Volver al inicio** y **Terminar** borran la posición guardada.
+- **Letra.** Usa **A−** y **A+** para ajustar el texto de las instrucciones. Todas las recetas comparten este tamaño y se respeta la escala de Android.
+- **Ingredientes.** Consulta las cantidades actuales y marca ingredientes sin perder el paso. Las casillas se comparten con la ficha abierta y son independientes de Compras.
+- **Fotos.** Toca la portada en la ficha o la foto de un paso para verla completa. Usa dos dedos para ampliar, arrastra para explorar o pulsa **Ampliar ×2**. Las fotos descargadas también funcionan sin conexión.
+
 ## Novedades de la versión 0.5.1
 
 - **Raciones.** Si CookCLI está desconectado, los controles de cantidad quedan desactivados. Si se corta la conexión durante un ajuste, se conservan las últimas cantidades confirmadas para cocinar, compartir y calcular el factor de compras.

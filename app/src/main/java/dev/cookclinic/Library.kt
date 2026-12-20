@@ -13,6 +13,20 @@ internal class Library(context: Context, server: String) {
     private val prefs = context.getSharedPreferences("library", Context.MODE_PRIVATE)
     private val stars = "favorites/$server"
     private val history = "recent/$server"
+    private val progress = "step/${server.length}/$server/"
+    var cookingTextSize: Int
+        get() = prefs.getInt("cookingTextSize", 24)
+        set(value) = prefs.edit { putInt("cookingTextSize", value) }
+
+    fun step(path: String, count: Int): Int =
+        prefs.getInt(progress + path, 0).takeIf { it in 0 until count } ?: 0
+
+    fun saveStep(path: String, index: Int) {
+        prefs.edit {
+            if (index == 0) remove(progress + path) else putInt(progress + path, index)
+        }
+    }
+
     val favorites get() = prefs.getStringSet(stars, emptySet()).orEmpty()
     val visits get() = JSONArray(prefs.getString(history, "[]") ?: "[]").strings()
     val recent get() = visits.take(20)
