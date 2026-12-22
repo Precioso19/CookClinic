@@ -2,6 +2,10 @@
 
 Cliente Android ligero para [CookCLI](https://github.com/cooklang/cookcli), escrito en Kotlin y Jetpack Compose, con Material 3, colores dinámicos Material You (Android 12+) y modo oscuro. Android 8.0 o posterior.
 
+## Ingredientes en la versión 0.6.1
+
+En la ficha y el modo cocina, la cantidad pasa debajo del nombre cuando ambos no caben en la misma línea. La fila respeta el tamaño de letra de Android y puedes tocar el nombre o la cantidad para marcar el ingrediente.
+
 ## Modo cocina en la versión 0.6.0
 
 - **Retomar una receta.** Pulsa **Empezar a cocinar** y avanza con los botones o desliza el paso hacia la izquierda. Desliza hacia la derecha para retroceder. Las notas también cuentan en el progreso.

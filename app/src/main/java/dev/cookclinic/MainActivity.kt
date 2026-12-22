@@ -470,6 +470,7 @@ private fun LazyListScope.photo(image: String?, title: String, compact: Boolean)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.ingredients(recipe: RecipeDetail, checked: MutableMap<Int, Boolean>) {
     if (recipe.ingredients.isEmpty()) item { Text("Esta receta no indica ingredientes.", Modifier.padding(20.dp)) }
     itemsIndexed(recipe.ingredients) { index, ingredient ->
@@ -477,16 +478,22 @@ internal fun LazyListScope.ingredients(recipe: RecipeDetail, checked: MutableMap
         Row(
             Modifier.fillMaxWidth()
                 .toggleable(value = marked, role = Role.Checkbox, onValueChange = { checked[index] = it })
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .heightIn(min = 48.dp)
+                .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Checkbox(checked = marked, onCheckedChange = null)
-            Column(Modifier.weight(1f).padding(8.dp)) {
-                Text(ingredient.name, style = MaterialTheme.typography.bodyLarge)
+            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(ingredient.name, Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
+                        style = MaterialTheme.typography.bodyLarge)
+                    if (ingredient.quantity.isNotBlank()) {
+                        Text(ingredient.quantity, Modifier.align(Alignment.CenterVertically),
+                            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
                 if (ingredient.note.isNotBlank()) Text(ingredient.note, style = MaterialTheme.typography.bodySmall)
             }
-            Text(ingredient.quantity, Modifier.widthIn(max = 140.dp).padding(end = 8.dp),
-                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
         }
         HorizontalDivider(Modifier.padding(horizontal = 20.dp))
     }

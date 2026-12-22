@@ -12,6 +12,12 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -99,6 +105,49 @@ class RecipeScreensTest {
         val bounds = compose.onNodeWithText("Al azar · 10").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(bounds.right <= compose.onRoot().getUnclippedBoundsInRoot().right)
         saveScreenshot("collection-narrow")
+    }
+
+    @Test @Config(qualifiers = "w384dp-h760dp-port")
+    fun ingredientRowsAdaptToAvailableWidthAndFontScale() {
+        val recipe = sampleDetail.copy(ingredients = listOf(
+            Ingredient("cilantro", "0.5 manojo", "picado"),
+            Ingredient("sal", "", ""),
+            Ingredient("agua", "1 l", "")
+        ))
+        val checked = mutableStateMapOf<Int, Boolean>()
+        var scale by androidx.compose.runtime.mutableFloatStateOf(1f)
+        var width by androidx.compose.runtime.mutableStateOf(208.dp)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                MaterialTheme { LazyColumn(Modifier.width(width)) { ingredients(recipe, checked) } }
+            }
+        }
+        fun bounds(label: String) = compose.onNodeWithText(label, useUnmergedTree = true)
+            .assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                val results = mutableListOf<TextLayoutResult>()
+                getLayout(results)
+                val layout = results.single()
+                assertTrue("$label at $scale", layout.lineCount == 1 && layout.getLineRight(0) <= layout.size.width)
+            }.getUnclippedBoundsInRoot()
+
+        for (fontScale in listOf(1f, 1.3f, 1.5f)) {
+            compose.runOnIdle { scale = fontScale }
+            saveScreenshot("ingredients-${(fontScale * 100).toInt()}")
+            val name = bounds("cilantro")
+            val quantity = bounds("0.5 manojo")
+            if (fontScale == 1f) {
+                assertTrue(quantity.left >= name.right && quantity.top < name.bottom)
+            } else {
+                assertTrue(quantity.left == name.left && quantity.top >= name.bottom)
+            }
+            assertTrue(bounds("picado").top >= quantity.bottom)
+            assertTrue(bounds("1 l").left >= bounds("agua").right)
+            compose.onNodeWithText("sal").assertIsDisplayed()
+            compose.onNodeWithText("0.5 manojo", useUnmergedTree = true).performTouchInput { click() }
+            compose.onNodeWithText("cilantro").assertIsOn().performClick().assertIsOff()
+        }
+        compose.runOnIdle { width = 384.dp }
+        assertTrue(bounds("0.5 manojo").left >= bounds("cilantro").right)
     }
 
     @Test fun foregroundRetryOnlyWhenDisconnectedAndNotCancelled() {
