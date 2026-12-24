@@ -208,6 +208,9 @@ internal class ShoppingSession(
         refreshes.value++
     }
 
+    // The planner tracks confirmation per meal. The shopping screen refreshes on open.
+    suspend fun sendPlanned(recipe: ShoppingRecipe) = lock.withLock { api.addRecipe(recipe) }
+
     fun addRecipe(recipe: ShoppingRecipe) = write("Receta añadida a la lista", "el envío de la receta") { api.addRecipe(recipe) }
     fun remove(entry: ListEntry) = write("Receta retirada de la lista", "la retirada de la receta") { api.removeRecipe(entry) }
     fun removeItem(item: ExtraItem) = write("Producto retirado de la lista", "la retirada del producto") { api.removeItem(item) }

@@ -85,6 +85,17 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+    internal var plan = MealPlan(application, savedServer)
+        private set
+
+    internal fun sendWeek(orders: List<Order>) {
+        val api = state.value.api ?: return
+        val calendar = plan
+        if (calendar.server != api.base.toString() || !state.value.connected) return
+        val cart = ShoppingSessions.get(getApplication(), api)
+        viewModelScope.launch { calendar.send(orders, cart::sendPlanned) }
+    }
+
     internal var shopping by mutableStateOf<ShoppingSession?>(null)
         private set
 
@@ -133,7 +144,10 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
         jobs.clear()
         working = emptySet()
         notice = null
-        if (previous != server) saved = emptyMap()
+        if (previous != server) {
+            saved = emptyMap()
+            plan = MealPlan(getApplication(), server)
+        }
         options = Options.read(preferences, server)
         reading?.cancel()
         reading = viewModelScope.launch {

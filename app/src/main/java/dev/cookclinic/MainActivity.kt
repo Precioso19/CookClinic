@@ -93,6 +93,24 @@ fun CookClinic(model: RecipeViewModel = viewModel()) {
     var setup by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(state.server) { mutableStateOf("") }
     val holder = rememberSaveableStateHolder()
+    val today = currentDay()
+    val plan = model.plan
+    val context = LocalContext.current
+    var planner by rememberSaveable(state.server) { mutableStateOf(false) }
+    var schedule by rememberSaveable(state.server) { mutableStateOf<Meal?>(null) }
+    var planned by rememberSaveable(state.server) { mutableStateOf<Meal?>(null) }
+    var autoCook by rememberSaveable(state.server) { mutableStateOf(false) }
+    fun openMeal(meal: Meal, cook: Boolean) {
+        val recipe = model.saved[meal.path]?.summary ?: state.recipes.find { it.path == meal.path }
+        if (recipe == null) {
+            android.widget.Toast.makeText(context, "Receta no disponible. Comprueba CookCLI o la descarga.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        planner = false
+        planned = meal
+        autoCook = cook
+        model.open(recipe)
+    }
     var cooking by rememberSaveable(state.selected?.path) { mutableStateOf(false) }
     BackHandler(state.selected != null) { model.back() }
     Scaffold(topBar = {
@@ -113,6 +131,7 @@ fun CookClinic(model: RecipeViewModel = viewModel()) {
                 val copy = model.saved[selected.path]
                 DetailScreen(state, modifier, cooking, { cooking = it }, model::showShopping,
                     saved = copy, working = selected.path in model.working, notice = model.notice,
+                    schedule = { schedule = it }, planned = planned, autoCook = autoCook, consumed = { autoCook = false },
                     auto = model.options.auto, download = { model.download(selected, it) }) { model.open(selected) }
             }
             state.server.isBlank() && state.api == null -> Column(modifier.verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.Center) {
@@ -126,7 +145,10 @@ fun CookClinic(model: RecipeViewModel = viewModel()) {
             }
             else -> holder.SaveableStateProvider(state.server) {
                 CollectionScreen(state, query, { query = it }, modifier,
-                    retry = { model.connect(state.server) }, cancel = model::cancelConnection, open = model::open,
+                    retry = { model.connect(state.server) }, cancel = model::cancelConnection,
+                    open = { planned = null; autoCook = false; model.open(it) },
+                    planBar = { PlanBar(plan, today, { planner = true }, ::openMeal) },
+                    schedule = { schedule = Meal(it.path, it.title) },
                     saved = model.saved, options = model.options, configure = model::configure,
                     pending = model.working.size, notice = model.notice)
             }
@@ -138,6 +160,16 @@ fun CookClinic(model: RecipeViewModel = viewModel()) {
         model.connect(it)
         settings = false
     }
+    if (planner) PlannerDialog(plan, today, state, model.saved, { planner = false },
+        { openMeal(it, false) }, model::sendWeek, { model.showShopping() })
+    schedule?.let { meal ->
+        val index = plan.labels.indices.firstOrNull { Slot(today, it) !in plan.meals } ?: 0
+        MealEditor(plan, state, model.saved[meal.path], meal, Slot(today, index), close = { schedule = null },
+            done = { day ->
+                schedule = null
+                android.widget.Toast.makeText(context, "Planificada · ${day.label()}", android.widget.Toast.LENGTH_SHORT).show()
+            })
+    }
     model.shopping?.let { ShoppingDialog(it, model::closeShopping) }
 }
 
@@ -147,6 +179,7 @@ internal fun CollectionScreen(
     state: AppState, query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier,
     retry: () -> Unit, cancel: () -> Unit, saved: Map<String, SavedRecipe> = emptyMap(),
     options: Options = Options(), configure: (Options) -> Unit = {}, pending: Int = 0, notice: String? = null,
+    planBar: (@Composable () -> Unit)? = null, schedule: ((RecipeSummary) -> Unit)? = null,
     open: (RecipeSummary) -> Unit
 ) {
     val recipes = remember(state.recipes, saved, state.connected) {
@@ -203,6 +236,7 @@ internal fun CollectionScreen(
                         }
                     }
                 }
+                if (state.api != null) planBar?.invoke()
                 if (state.loading) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("La conexión puede tardar hasta ${CONNECTION_TIMEOUT_MS / 1000} segundos.", style = MaterialTheme.typography.bodySmall)
@@ -247,7 +281,7 @@ internal fun CollectionScreen(
                 Text(if (recipes.isEmpty()) "Tu colección aún no tiene recetas .cook." else "No hay recetas para esta búsqueda.", Modifier.padding(vertical = 24.dp))
             }
         }
-        items(filtered, key = { it.path }) { recipe -> RecipeCard(recipe, state.api, saved[recipe.path], options.compact) { open(recipe) } }
+        items(filtered, key = { it.path }) { recipe -> RecipeCard(recipe, state.api, saved[recipe.path], options.compact, schedule) { open(recipe) } }
     }
 }
 
@@ -265,13 +299,16 @@ internal fun ConnectionDialog(server: String, close: () -> Unit, connect: (Strin
 }
 
 @Composable
-private fun RecipeCard(recipe: RecipeSummary, api: RecipeService?, saved: SavedRecipe?, compact: Boolean, open: () -> Unit) {
+private fun RecipeCard(recipe: RecipeSummary, api: RecipeService?, saved: SavedRecipe?, compact: Boolean, schedule: ((RecipeSummary) -> Unit)?, open: () -> Unit) {
     var image by remember(api, recipe.path, saved) { mutableStateOf(saved?.cover) }
     LaunchedEffect(api, recipe.path, saved) {
         if (saved == null) try { image = api?.thumbnail(recipe.path) } catch (e: Exception) { if (e is CancellationException) throw e }
     }
     ElevatedCard(onClick = open, shape = RoundedCornerShape(24.dp)) {
-        if (!compact) RecipeImage(image, recipe.title, Modifier.fillMaxWidth().height(132.dp))
+        if (!compact) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
+            RecipeImage(image, recipe.title, Modifier.fillMaxWidth().height(132.dp))
+            if (schedule != null) ScheduleButton(recipe, schedule)
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (compact) RecipeImage(image, recipe.title, Modifier.padding(start = 10.dp).size(64.dp))
             Column(Modifier.padding(14.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -281,7 +318,15 @@ private fun RecipeCard(recipe: RecipeSummary, api: RecipeService?, saved: SavedR
                 if (!compact && recipe.description.isNotBlank()) Text(recipe.description, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                 if (!compact && recipe.tags.isNotEmpty()) Text(recipe.tags.take(2).joinToString(" · "), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (compact && schedule != null) ScheduleButton(recipe, schedule)
         }
+    }
+}
+
+@Composable
+private fun ScheduleButton(recipe: RecipeSummary, schedule: (RecipeSummary) -> Unit) {
+    FilledTonalIconButton({ schedule(recipe) }, Modifier.padding(4.dp)) {
+        Icon(painterResource(R.drawable.ic_calendar), "Planificar ${recipe.title}", tint = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -308,6 +353,7 @@ internal fun DetailScreen(
     state: AppState, modifier: Modifier = Modifier, cooking: Boolean = false,
     onCooking: (Boolean) -> Unit = {}, addToList: (ShoppingRecipe) -> Unit = {},
     saved: SavedRecipe? = null, working: Boolean = false, notice: String? = null, auto: Boolean = false,
+    schedule: ((Meal) -> Unit)? = null, planned: Meal? = null, autoCook: Boolean = false, consumed: () -> Unit = {},
     download: (Boolean) -> Unit = {}, retry: () -> Unit
 ) {
     if (state.loading) { Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
@@ -327,9 +373,11 @@ internal fun DetailScreen(
             else "Se borrará la copia del móvil y sus fotos. La receta seguirá en CookCLI.") },
         confirmButton = { TextButton({ removing = false; download(true) }) { Text("Quitar") } },
         dismissButton = { TextButton({ removing = false }) { Text("Cancelar") } })
-    val base = original.metadata.firstOrNull { it.first == "servings" }?.second?.toDoubleOrNull()
-        ?.takeIf { it in 1.0..Int.MAX_VALUE.toDouble() && it % 1.0 == 0.0 }?.toInt()
-    var target by rememberSaveable(path) { mutableIntStateOf(base ?: 1) }
+    val base = original.servings()
+    val desired = planned?.takeIf { it.path == path }?.portions
+    var target by rememberSaveable(path) {
+        mutableIntStateOf(if (state.connected && base != null) desired ?: base else base ?: 1)
+    }
     var recipe by remember(original) { mutableStateOf(original) }
     var servings by remember(original) { mutableIntStateOf(base ?: 1) }
     val scaling = target != servings
@@ -362,6 +410,12 @@ internal fun DetailScreen(
     var tab by rememberSaveable(state.selected?.path) { mutableIntStateOf(0) }
     val checked = remember(state.selected?.path) { mutableStateMapOf<Int, Boolean>() }
     val steps = remember(recipe) { instructions(recipe) }
+    LaunchedEffect(autoCook, scaling) {
+        if (autoCook && !scaling) {
+            consumed()
+            if (steps.isNotEmpty() && (desired == null || (base != null && desired == servings))) onCooking(true)
+        }
+    }
     var step by remember(library, path, steps.size) { mutableIntStateOf(library.step(path, steps.size)) }
     fun moveTo(index: Int) {
         step = index
@@ -424,6 +478,10 @@ internal fun DetailScreen(
                                     }
                                     if (saved?.incomplete == true) Text("Algunas fotos no están disponibles sin conexión.", style = MaterialTheme.typography.bodySmall)
                                     notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                                    if (desired != null && !scaling && (base == null || desired != servings)) {
+                                        Text("Plan: $desired raciones. Comprueba las cantidades antes de cocinar.",
+                                            color = MaterialTheme.colorScheme.error)
+                                    }
                                     if (scaling) LinearProgressIndicator(Modifier.fillMaxWidth())
                                     if (scaleError) {
                                         Text("No se pudo ajustar la receta. Se mantienen las cantidades anteriores.", color = MaterialTheme.colorScheme.error)
@@ -438,6 +496,13 @@ internal fun DetailScreen(
                                             Text(if (step == 0) "Empezar a cocinar" else "Continuar · ${step + 1} de ${steps.size}")
                                         }
                                         if (step > 0) TextButton({ moveTo(0) }) { Text("Volver al inicio") }
+                                    }
+                                    if (schedule != null) TextButton({
+                                        schedule(Meal(path, recipe.title, base, if (base == null) null else servings))
+                                    }, enabled = !scaling) {
+                                        Icon(painterResource(R.drawable.ic_calendar), null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Planificar")
                                     }
                                     if (recipe.ingredients.isNotEmpty()) {
                                         OutlinedButton({

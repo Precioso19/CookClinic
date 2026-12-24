@@ -79,9 +79,16 @@ class CookApi(address: String, private val client: OkHttpClient = OkHttpClient.B
 
     private suspend fun json(url: HttpUrl) = withContext(Dispatchers.Default) { JSONObject(request(url)) }
 
+    private suspend fun shoppingEntries() = JSONArray(request(url("shopping_list/items")))
+
+    // A weekly review only needs existing recipe paths, not the entire aggregated shopping list.
+    override suspend fun shoppingPaths(): Set<String> = withContext(Dispatchers.Default) {
+        shoppingEntries().objects().map { it.getString("path") }.toSet()
+    }
+
     override suspend fun shoppingList(): ShoppingList = withContext(Dispatchers.Default) {
         val looseItems = async { JSONArray(request(url("shopping_list/extra_items"))) }
-        val entries = JSONArray(request(url("shopping_list/items")))
+        val entries = shoppingEntries()
         val extras = looseItems.await()
         val input = ShoppingJson.aggregateRequest(entries, extras)
         if (input.length() == 0) return@withContext ShoppingList()

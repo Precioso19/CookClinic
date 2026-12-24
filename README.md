@@ -2,6 +2,26 @@
 
 Cliente Android ligero para [CookCLI](https://github.com/cooklang/cookcli), escrito en Kotlin y Jetpack Compose, con Material 3, colores dinámicos Material You (Android 12+) y modo oscuro. Android 8.0 o posterior.
 
+## Plan semanal · 0.7.0
+
+Pulsa **Plan semanal** en el recetario. Usa las flechas para cambiar de semana o **Hoy** para volver al día actual. El calendario se guarda en el móvil por dirección de servidor. Puedes consultarlo y reorganizarlo sin conexión. Las recetas descargadas también se pueden abrir y programar sin red.
+
+- **Organizar.** Hay cuatro huecos por día, con una receta en cada uno. El engranaje del plan permite cambiar los cuatro nombres para todas las semanas de ese servidor. Toca un hueco libre, el calendario de una tarjeta o **Planificar** en la ficha. Elige el día y las raciones. Las recetas sin un número entero de raciones se planifican con su cantidad original.
+- **Elegir.** Busca por texto o filtra por favoritos, carpeta, etiqueta y duración máxima. El límite de tiempo excluye recetas sin duración conocida. **Sugerir al azar** elige entre las coincidencias. **Sin repetir** excluye de las sugerencias las recetas ya previstas esa semana. Puedes seguir eligiéndolas manualmente.
+- **Mover y copiar.** Toca una comida para editarla, cambiarla de hueco o quitarla. **Copiar día** y **Copiar semana** respetan los destinos ocupados y dejan cada copia pendiente de compra. Mover conserva el estado del envío. Ninguna de estas acciones modifica la compra del servidor.
+- **Cocinar.** En **Hoy** puedes desplegar las comidas, abrir la ficha o ir a **Cocinar**. Si las raciones difieren de las originales, la app pide el ajuste a CookCLI. Si no se puede confirmar, comprueba las cantidades en la ficha antes de empezar.
+
+### Preparar la compra
+
+1. Con CookCLI conectado, toca **Preparar compra** y elige los días. Puedes revisar lo previsto sin conexión.
+2. Pulsa **Revisar comidas**. Se consultan la lista actual y las recetas. Las que ya figuran en Compras aparecen desmarcadas. Si has planificado la misma receta varias veces, cada comida seleccionada suma sus propias raciones. Elige los ingredientes opcionales de cada una.
+3. **Enviar a Compras** añade las comidas seleccionadas una a una. Se requieren permisos de escritura en la lista. Al terminar, abre **Ver Compras**. El envío no sustituye la lista existente.
+4. Si se pierde una respuesta, el lote se detiene. Las comidas confirmadas y las dudosas se excluyen de futuros envíos. Revisa la lista y abre la comida sin confirmar en el plan. Marca **Ya está en Compras** o **He comprobado que falta** y guarda. En este último caso puedes incluirla en un nuevo envío manual. Las siguientes comidas que no llegaron a enviarse siguen pendientes.
+
+Los estados de envío son un registro local. Cambiar las raciones de una comida ya enviada no ajusta su entrada en Compras. Quitar una entrada del servidor tampoco borra ese registro local.
+
+El plan es independiente de los archivos `.menu`. La [API de CookCLI revisada](https://github.com/cooklang/cookcli/tree/1324be9cc3e71642904f2c3f49341af2209ccad4/src/server/handlers) permite leer menús y editar planes existentes con permisos de edición y control de versión. CookClinic usa la API de compras para publicar únicamente las comidas confirmadas por el usuario.
+
 ## Ingredientes en la versión 0.6.1
 
 En la ficha y el modo cocina, la cantidad pasa debajo del nombre cuando ambos no caben en la misma línea. La fila respeta el tamaño de letra de Android y puedes tocar el nombre o la cantidad para marcar el ingrediente.
